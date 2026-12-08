@@ -179,16 +179,23 @@ export async function lintCodeSnippet(
 
 export async function runInNativeOffice(
   workspaceDir: string,
-  entryKind: 'sub' | 'form',
+  entryKind: 'sub' | 'form' | 'snippet',
   targetName: string,
-  subName?: string
+  subName?: string,
+  codeSnippet?: string
 ): Promise<RunResult> {
   if (!isTauriEnv()) {
+    const label =
+      entryKind === 'snippet'
+        ? `${targetName} (选中代码片段)`
+        : entryKind === 'form'
+        ? `${targetName}.Show`
+        : `${targetName}.${subName || ''}`
     return {
       success: true,
       platform: 'web-demo',
-      durationMs: 320,
-      message: `演示模式：已编译并通过跨平台桥接模拟启动 ${targetName}${subName ? '.' + subName : '.Show'}`,
+      durationMs: 280,
+      message: `演示模式：已编译并通过跨平台桥接模拟启动 ${label}`,
       stdout: '[ShibaRunner] Ready for Windows COM & macOS customUI onLoad bridge.',
     }
   }
@@ -197,6 +204,7 @@ export async function runInNativeOffice(
     entryKind,
     targetName,
     subName: subName || null,
+    codeSnippet: codeSnippet || null,
   })
 }
 

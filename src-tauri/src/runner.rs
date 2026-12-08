@@ -57,12 +57,13 @@ pub fn run_workspace_entry_in_office(
     entry_kind: &str,
     target_name: &str,
     sub_name: Option<&str>,
+    code_snippet: Option<&str>,
 ) -> RunResult {
     let start = Instant::now();
     let os = std::env::consts::OS.to_string();
 
-    let stage_res = build_staging_package(workspace_dir, entry_kind, target_name, sub_name);
-    let (stage_path, result_log_path) = match stage_res {
+    let stage_res = build_staging_package(workspace_dir, entry_kind, target_name, sub_name, code_snippet);
+    let (stage_path, result_log_path, needs_visible) = match stage_res {
         Ok(paths) => paths,
         Err(e) => {
             return RunResult {
@@ -81,15 +82,22 @@ pub fn run_workspace_entry_in_office(
         let code_page = load_workspace(workspace_dir)
             .map(|w| w.manifest.target_code_page)
             .unwrap_or(936);
-        let out = run_on_windows_com(&stage_path, &result_log_path, entry_kind == "form", code_page);
+        let out = run_on_windows_com(&stage_path, &result_log_path, needs_visible, code_page);
         let _ = std::fs::remove_file(&stage_path);
         let _ = std::fs::remove_file(&result_log_path);
+        let run_label = if entry_kind == "snippet" {
+            format!("{} (选中代码)", target_name)
+        } else if let Some(s) = sub_name.filter(|s| !s.trim().is_empty()) {
+            format!("{}.{}", target_name, s.trim())
+        } else {
+            target_name.to_string()
+        };
         return match out {
             Ok(stdout) => RunResult {
                 success: true,
                 platform: os,
                 duration_ms: start.elapsed().as_millis(),
-                message: format!("已在 Windows PowerPoint 中完成运行: {}", target_name),
+                message: format!("已在 Windows PowerPoint 中完成运行: {}", run_label),
                 stdout,
                 error: None,
             },
@@ -148,7 +156,8 @@ fn build_staging_package(
     entry_kind: &str,
     target_name: &str,
     sub_name: Option<&str>,
-) -> Result<(PathBuf, PathBuf), String> {
+    code_snippet: Option<&str>,
+) -> Result<(PathBuf, PathBuf, bool), String> {
     let ws = load_workspace(workspace_dir).map_err(|e| e.to_string())?;
     let temp_dir = std::env::temp_dir().join("ShibaVbaStudioStage");
     std::fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
@@ -156,10 +165,78 @@ fn build_staging_package(
     let stage_path = temp_dir.join(format!("shiba_run_{}.pptm", &id[..8]));
     let log_path = temp_dir.join(format!("shiba_run_{}.log", &id[..8]));
 
-    let invoke_stmt = if entry_kind == "form" {
+    let target_is_std_module = ws
+        .components
+        .iter()
+        .any(|c| c.kind == ComponentKind::Module && c.name.eq_ignore_ascii_case(target_name));
+
+    let mut proxy_injection: Option<(String, String)> = None;
+    let mut extra_module_procs = String::new();
+    let mut needs_visible = entry_kind == "form";
+
+    let invoke_stmt = if entry_kind == "snippet" {
+        let raw_snip = code_snippet.unwrap_or("").trim();
+        if raw_snip.is_empty() {
+            return Err("未选中任何可执行的 VBA 代码片段".into());
+        }
+        let lower_snip = raw_snip.to_ascii_lowercase();
+        if lower_snip.contains("msgbox") || lower_snip.contains("inputbox") || lower_snip.contains(".show") {
+            needs_visible = true;
+        }
+        let rewritten = rewrite_debug_print_for_runner(raw_snip);
+
+        // Detect if the user selected a complete Sub/Function definition vs raw executable statements
+        if let Some((is_func, proc_body_with_header)) = extract_selected_procedure(&rewritten) {
+            if target_is_std_module {
+                let proxy_code = format!(
+                    "\r\n' [ShibaIDE] Ephemeral selected macro runner\r\n{}\r\nPublic Sub ShibaIde_EntryProxy()\r\n    {}\r\nEnd Sub\r\n",
+                    proc_body_with_header,
+                    if is_func { "Dim shibaRet_ As Variant: shibaRet_ = ShibaIde_SelectedProc()\r\n    If Not IsObject(shibaRet_) And Not IsEmpty(shibaRet_) Then mod_ShibaIdeRun.ShibaIde_AppendLog CStr(shibaRet_)" } else { "ShibaIde_SelectedProc" }
+                );
+                proxy_injection = Some((target_name.to_string(), proxy_code));
+                format!("{}.ShibaIde_EntryProxy", target_name)
+            } else {
+                extra_module_procs = format!("\r\n{}\r\n", proc_body_with_header);
+                if is_func {
+                    "Dim shibaRet_ As Variant: shibaRet_ = ShibaIde_SelectedProc()\r\n    If Not IsObject(shibaRet_) And Not IsEmpty(shibaRet_) Then ShibaIde_AppendLog CStr(shibaRet_)".into()
+                } else {
+                    "ShibaIde_SelectedProc".into()
+                }
+            }
+        } else if target_is_std_module {
+            // Inject raw statements into a Public proxy inside the active standard module so module-private vars/helpers remain accessible!
+            let indented = indent_vba_block(&rewritten, "    ");
+            let proxy_code = format!(
+                "\r\n' [ShibaIDE] Ephemeral selected code snippet\r\nPublic Sub ShibaIde_EntryProxy()\r\n{}\r\nEnd Sub\r\n",
+                indented
+            );
+            proxy_injection = Some((target_name.to_string(), proxy_code));
+            format!("{}.ShibaIde_EntryProxy", target_name)
+        } else {
+            indent_vba_block(&rewritten, "    ")
+        }
+    } else if entry_kind == "form" {
         format!("{}.Show vbModal", target_name)
     } else if let Some(s) = sub_name.filter(|s| !s.trim().is_empty()) {
-        format!("{}.{}", target_name, s.trim())
+        let proc_name = s.trim();
+        if target_is_std_module {
+            // Inject a Public proxy inside the target module so BOTH Public and Private Subs/Functions run seamlessly!
+            let proxy_code = format!(
+                "\r\n' [ShibaIDE] Ephemeral macro entry proxy\r\nPublic Sub ShibaIde_EntryProxy()\r\n    Call {}\r\nEnd Sub\r\n",
+                proc_name
+            );
+            proxy_injection = Some((target_name.to_string(), proxy_code));
+            // If target code contains MsgBox/InputBox/.Show, ensure Office is visible
+            if let Some(comp) = ws.components.iter().find(|c| c.name.eq_ignore_ascii_case(target_name)) {
+                let lc = comp.code.to_ascii_lowercase();
+                if lc.contains("msgbox") || lc.contains("inputbox") || lc.contains(".show") {
+                    needs_visible = true;
+                }
+            }
+            format!("{}.ShibaIde_EntryProxy", target_name)
+        } else {
+            format!("{}.{}", target_name, proc_name)
+        }
     } else {
         target_name.to_string()
     };
@@ -168,6 +245,7 @@ fn build_staging_package(
     let launcher_code = format!(
         r#"Option Explicit
 Private mShibaRanOnce As Boolean
+Private mShibaLogBuf As String
 
 Public Sub ShibaIde_OnRibbonLoad(ByVal ribbon As IRibbonUI)
     If mShibaRanOnce Then Exit Sub
@@ -175,10 +253,26 @@ Public Sub ShibaIde_OnRibbonLoad(ByVal ribbon As IRibbonUI)
     ShibaIde_RunEntry
 End Sub
 
+Public Sub ShibaIde_AppendLog(ByVal txt As Variant)
+    On Error Resume Next
+    Dim s As String
+    s = CStr(txt)
+    If Len(mShibaLogBuf) > 0 Then
+        mShibaLogBuf = mShibaLogBuf & vbCrLf & s
+    Else
+        mShibaLogBuf = s
+    End If
+End Sub
+
 Public Sub ShibaIde_RunEntry()
     On Error GoTo ErrH
+    mShibaLogBuf = ""
     {}
-    ShibaIde_WriteResult "OK"
+    If Len(mShibaLogBuf) > 0 Then
+        ShibaIde_WriteResult "OK" & vbCrLf & mShibaLogBuf
+    Else
+        ShibaIde_WriteResult "OK"
+    End If
     Exit Sub
 ErrH:
     ShibaIde_WriteResult "ERR #" & Err.Number & ": " & Err.Description
@@ -192,8 +286,8 @@ Private Sub ShibaIde_WriteResult(ByVal msg As String)
     Print #fn, msg
     Close #fn
 End Sub
-"#,
-        invoke_stmt, escaped_log
+{}"#,
+        invoke_stmt, escaped_log, extra_module_procs
     );
 
     let mut components: Vec<CompileComponentInput> = Vec::new();
@@ -211,6 +305,11 @@ End Sub
             need_compat = true;
         }
         let mut code = c.code.clone();
+        if let Some((ref proxy_target, ref proxy_code)) = proxy_injection {
+            if c.kind == ComponentKind::Module && c.name.eq_ignore_ascii_case(proxy_target) {
+                code.push_str(proxy_code);
+            }
+        }
         let mut form_assets = HashMap::new();
         if c.kind == ComponentKind::Form {
             let assets_dir = workspace_dir
@@ -318,7 +417,92 @@ End Sub
     )
     .map_err(|e| e.to_string())?;
 
-    Ok((stage_path, log_path))
+    Ok((stage_path, log_path, needs_visible))
+}
+
+fn indent_vba_block(src: &str, prefix: &str) -> String {
+    src.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .lines()
+        .map(|l| format!("{}{}", prefix, l))
+        .collect::<Vec<_>>()
+        .join("\r\n")
+}
+
+/// Rewrites `Debug.Print <expr>` lines inside an ephemeral snippet so output is captured into the IDE console.
+fn rewrite_debug_print_for_runner(src: &str) -> String {
+    let mut out = Vec::new();
+    for line in src.replace("\r\n", "\n").replace('\r', "\n").lines() {
+        let trimmed = line.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.starts_with("debug.print ") {
+            let expr = trimmed[12..].trim();
+            if !expr.is_empty() {
+                out.push(format!("mod_ShibaIdeRun.ShibaIde_AppendLog ({})", expr));
+                continue;
+            }
+        }
+        out.push(line.to_string());
+    }
+    out.join("\r\n")
+}
+
+/// If the selected snippet is a complete `Sub ... End Sub` or `Function ... End Function` block,
+/// renames the procedure to `ShibaIde_SelectedProc` (avoiding name collisions with the existing module)
+/// and returns `Some((is_function, rewritten_proc))`.
+fn extract_selected_procedure(src: &str) -> Option<(bool, String)> {
+    let normalized = src.replace("\r\n", "\n").replace('\r', "\n");
+    let lines: Vec<&str> = normalized.lines().collect();
+    // Skip leading blank/comment lines
+    let first_idx = lines.iter().position(|l| {
+        let t = l.trim();
+        !t.is_empty() && !t.starts_with('\'')
+    })?;
+    let first = lines[first_idx].trim();
+    let re = regex::Regex::new(
+        r"(?i)^(?:(?:Public|Private|Friend)\s+)?(?:Static\s+)?(Sub|Function)\s+([A-Za-z_\u{4e00}-\u{9fff}][\w\u{4e00}-\u{9fff}]*)(.*)$",
+    )
+    .ok()?;
+    let caps = re.captures(first)?;
+    let kind_kw = caps.get(1)?.as_str();
+    let orig_name = caps.get(2)?.as_str();
+    let rest = caps.get(3)?.as_str();
+    let is_func = kind_kw.eq_ignore_ascii_case("function");
+
+    // Require matching End Sub / End Function somewhere below
+    let end_kw = if is_func { "end function" } else { "end sub" };
+    if !lines.iter().any(|l| l.trim().eq_ignore_ascii_case(end_kw)) {
+        return None;
+    }
+
+    let mut rebuilt = Vec::with_capacity(lines.len());
+    for (idx, line) in lines.iter().enumerate() {
+        if idx == first_idx {
+            rebuilt.push(format!("Private {} ShibaIde_SelectedProc{}", kind_kw, rest));
+        } else if is_func {
+            // Rewrite return assignment `orig_name = ...` to `ShibaIde_SelectedProc = ...`
+            let trimmed = line.trim_start();
+            let assign_re = regex::Regex::new(&format!(
+                r"(?i)^(\s*)(?:Set\s+)?{}\s*=",
+                regex::escape(orig_name)
+            ))
+            .ok();
+            if let Some(ar) = assign_re {
+                if ar.is_match(line) {
+                    let replaced = regex::Regex::new(&format!(r"(?i)\b{}\b", regex::escape(orig_name)))
+                        .map(|r| r.replacen(trimmed, 1, "ShibaIde_SelectedProc").to_string())
+                        .unwrap_or_else(|_| line.to_string());
+                    let leading_ws = &line[..line.len() - trimmed.len()];
+                    rebuilt.push(format!("{}{}", leading_ws, replaced));
+                    continue;
+                }
+            }
+            rebuilt.push((*line).to_string());
+        } else {
+            rebuilt.push((*line).to_string());
+        }
+    }
+    Some((is_func, rebuilt.join("\r\n")))
 }
 
 #[cfg(target_os = "windows")]
@@ -454,5 +638,33 @@ pub fn reveal_path(path: &str) -> Result<(), String> {
             .spawn()
             .map_err(|e| e.to_string())?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rewrites_debug_print_lines_for_console_capture() {
+        let out = rewrite_debug_print_for_runner("Dim x As Long\nDebug.Print x + 1\n");
+        assert!(out.contains("mod_ShibaIdeRun.ShibaIde_AppendLog (x + 1)"));
+    }
+
+    #[test]
+    fn extracts_selected_complete_sub_or_function() {
+        let sub_snip = "Private Sub AlignHelper()\n    Debug.Print 42\nEnd Sub";
+        let (is_func, code) = extract_selected_procedure(sub_snip).expect("should parse sub");
+        assert!(!is_func);
+        assert!(code.contains("Private Sub ShibaIde_SelectedProc()"));
+
+        let fn_snip = "Public Function CalcSum() As Long\n    CalcSum = 10 + 20\nEnd Function";
+        let (is_func2, code2) = extract_selected_procedure(fn_snip).expect("should parse function");
+        assert!(is_func2);
+        assert!(code2.contains("Private Function ShibaIde_SelectedProc() As Long"));
+        assert!(code2.contains("ShibaIde_SelectedProc = 10 + 20"));
+
+        // Raw statements must return None so they get wrapped directly inside proxy sub
+        assert!(extract_selected_procedure("Dim a As Long\na = 1").is_none());
     }
 }

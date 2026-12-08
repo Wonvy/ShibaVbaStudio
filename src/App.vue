@@ -40,9 +40,24 @@
           <Hammer :size="13" />
           <span>{{ isBuilding ? '编译中...' : '编译 .pptm/.ppam' }}</span>
         </button>
-        <button class="tb-btn success" :disabled="isRunning" @click="handleRunActive" title="在真实 Office (Win / Mac) 运行当前过程或预览窗体 (F5)">
+        <button
+          v-if="hasSelectedCode"
+          class="tb-btn run-sel-btn"
+          :disabled="isRunning"
+          @click="handleRunSelection"
+          title="在真实 Office 中执行编辑器当前选中的 VBA 代码片段 (Shift+F5)"
+        >
+          <Play :size="12" />
+          <span>运行选中代码 (L{{ selectedCode.startLine }}{{ selectedCode.endLine > selectedCode.startLine ? '-' + selectedCode.endLine : '' }})</span>
+        </button>
+        <button
+          class="tb-btn success"
+          :disabled="isRunning"
+          @click="() => handleRunActive()"
+          title="在真实 Office (Win / Mac) 运行当前光标所在宏或预览窗体 (F5)"
+        >
           <Play :size="13" />
-          <span>{{ activeComponent?.kind === 'form' ? '实机预览窗体' : '实机运行' }}</span>
+          <span>{{ runActiveLabel }}</span>
         </button>
         <button class="tb-btn" :class="{ active: showAi }" @click="showAi = !showAi" title="AI 跨平台助手">
           <Wand2 :size="13" />
@@ -66,6 +81,14 @@
             @click="showSidebar = !showSidebar"
           >
             <Files :size="20" :stroke-width="1.6" />
+          </button>
+          <button
+            class="vsc-act-btn"
+            :class="{ active: showSidebar && !outlineCollapsed }"
+            title="代码大纲 (Outline)"
+            @click="toggleOutlineFromBar"
+          >
+            <ListTree :size="20" :stroke-width="1.6" />
           </button>
           <button
             class="vsc-act-btn"
@@ -116,17 +139,44 @@
       </nav>
 
       <div v-show="showSidebar" class="sidebar-wrap" :style="{ width: `${sidebarWidth}px` }">
-        <SidebarExplorer
-          :workspace="workspace"
-          :active-key="activeKey"
-          @select-component="selectComponent"
-          @select-special="selectSpecial"
-          @create-component="openCreateModal"
-          @open-workspace="handleOpenWorkspace"
-          @init-workspace="openInitModal"
-          @unpack-package="openUnpackModal"
-          @open-activex-doctor="showActiveXModal = true"
-        />
+        <div class="sidebar-explorer-pane">
+          <SidebarExplorer
+            :workspace="workspace"
+            :active-key="activeKey"
+            @select-component="selectComponent"
+            @select-special="selectSpecial"
+            @create-component="openCreateModal"
+            @open-workspace="handleOpenWorkspace"
+            @init-workspace="openInitModal"
+            @unpack-package="openUnpackModal"
+            @open-activex-doctor="showActiveXModal = true"
+          />
+        </div>
+
+        <div
+          v-show="!outlineCollapsed"
+          class="vsc-splitter-h"
+          :class="{ dragging: activeSplit === 'outline' }"
+          title="拖动调整代码大纲高度"
+          @pointerdown="startOutlineResize"
+        ></div>
+
+        <div
+          class="sidebar-outline-pane"
+          :style="!outlineCollapsed ? { height: `${outlineHeight}px` } : { height: '28px' }"
+        >
+          <CodeOutlinePanel
+            :symbols="outlineSymbols"
+            :active-symbol-id="cursorSymbol?.id || null"
+            :hovered-symbol-id="effectiveHoveredSymbol?.id || null"
+            :can-run-macros="activeComponent?.kind === 'module'"
+            :collapsed="outlineCollapsed"
+            @update:collapsed="(v) => (outlineCollapsed = v)"
+            @jump="onOutlineJump"
+            @hover="(s) => (outlineHoveredSymbol = s)"
+            @run-macro="handleRunOutlineMacro"
+          />
+        </div>
       </div>
 
       <div
@@ -143,19 +193,35 @@
           <div class="editor-crumb">
             <span class="crumb-kind">{{ activeKindLabel }}</span>
             <strong>{{ activeTitle }}</strong>
-            <span v-if="activeRelPath" style="color: var(--text-muted); font-size: 11px">{{ activeRelPath }}</span>
+            <span v-if="activeMacroBreadcrumb" class="crumb-symbol" :title="`当前宏: ${activeMacroBreadcrumb.signature}`">
+              › {{ activeMacroBreadcrumb.name }}()
+            </span>
+            <span v-else-if="activeRelPath" style="color: var(--text-muted); font-size: 11px">{{ activeRelPath }}</span>
             <span v-if="isDirty" class="crumb-dirty" title="有未保存更改"></span>
           </div>
 
-          <div style="display: flex; align-items: center; gap: 8px">
+          <div style="display: flex; align-items: center; gap: 6px">
             <select
-              v-if="activeComponent?.kind === 'module' && activeComponent.subs.length > 0"
+              v-if="activeComponent?.kind === 'module' && runnableMacros.length > 0"
               v-model="selectedSub"
               class="sub-picker"
-              title="选择要运行的 Sub 过程"
+              title="选择要运行的宏 / 过程"
             >
-              <option v-for="s in activeComponent.subs" :key="s" :value="s">{{ s }}()</option>
+              <option v-for="m in runnableMacros" :key="m.id" :value="m.name">
+                {{ m.visibility === 'Private' ? '[Private] ' : '' }}{{ m.name }}()
+              </option>
             </select>
+
+            <button
+              v-if="hasSelectedCode"
+              class="tb-btn run-sel-btn"
+              :disabled="isRunning"
+              @click="handleRunSelection"
+              title="运行选中的 VBA 代码 (Shift+F5)"
+            >
+              <Play :size="11" />
+              <span>运行选中</span>
+            </button>
 
             <div v-if="activeComponent?.kind === 'form'" class="seg-group">
               <button class="seg-btn" :class="{ active: formViewMode === 'code' }" @click="formViewMode = 'code'">代码</button>
@@ -178,8 +244,12 @@
               :language="editorLanguage"
               :theme="theme"
               :diagnostics="activeDiagnostics"
+              :highlighted-range="highlightedMacroRange"
               @save="handleSave"
-              @cursor-change="(p) => (cursorPos = p)"
+              @cursor-change="onEditorCursorChange"
+              @selection-change="(sel) => (selectedCode = sel)"
+              @hover-line="(line) => (editorHoverLine = line)"
+              @run-selection="handleRunSelection"
             />
           </div>
 
@@ -196,7 +266,7 @@
               :layout="activeFormLayout"
               :code="editorText"
               @update:layout="onFormLayoutChange"
-              @preview-native="handleRunActive"
+              @preview-native="() => handleRunActive()"
               @jump-code="jumpToEditorLine"
               @insert-event="insertEventStub"
             />
@@ -387,6 +457,7 @@ import {
   FolderOpen,
   Hammer,
   LayoutGrid,
+  ListTree,
   Moon,
   PackageOpen,
   Play,
@@ -408,11 +479,13 @@ import type {
 } from './types/ide'
 import * as api from './api/bridge'
 import SidebarExplorer from './components/SidebarExplorer.vue'
-import MonacoVbaEditor from './components/MonacoVbaEditor.vue'
+import CodeOutlinePanel from './components/CodeOutlinePanel.vue'
+import MonacoVbaEditor, { type HighlightRange, type SelectionInfo } from './components/MonacoVbaEditor.vue'
 import FormDesigner from './components/FormDesigner.vue'
 import ActiveXDoctorModal from './components/ActiveXDoctorModal.vue'
 import BuildOutputPanel, { type LogEntry } from './components/BuildOutputPanel.vue'
 import AiCopilotPanel from './components/AiCopilotPanel.vue'
+import { findSymbolAtLine, parseVbaOutline, type VbaOutlineSymbol } from './utils/vbaOutline'
 
 const theme = ref<'dark' | 'light'>((localStorage.getItem('shiba_theme') as 'dark' | 'light') || 'dark')
 const workspace = ref<WorkspaceState>(api.createDemoWorkspace())
@@ -434,6 +507,9 @@ const savedEditorText = ref('')
 const activeFormLayout = ref<UserFormLayout | null>(null)
 const layoutDirty = ref(false)
 const cursorPos = ref({ line: 1, col: 1 })
+const editorHoverLine = ref<number | null>(null)
+const outlineHoveredSymbol = ref<VbaOutlineSymbol | null>(null)
+const selectedCode = ref<SelectionInfo>({ text: '', startLine: 1, endLine: 1 })
 const monacoRef = ref<InstanceType<typeof MonacoVbaEditor> | null>(null)
 
 const isSaving = ref(false)
@@ -443,18 +519,20 @@ const isMigrating = ref(false)
 const showActiveXModal = ref(false)
 const showAi = ref(false)
 const showSidebar = ref(true)
+const outlineCollapsed = ref(false)
 const stageRef = ref<HTMLElement | null>(null)
 
 // 可拖拽面板尺寸（持久化到 localStorage）
 const sidebarWidth = ref<number>(Number(localStorage.getItem('shiba_sidebar_w')) || 248)
+const outlineHeight = ref<number>(Number(localStorage.getItem('shiba_outline_h')) || 240)
 const splitRatio = ref<number>(Number(localStorage.getItem('shiba_split_ratio')) || 0.42)
 const consoleHeight = ref<number>(Number(localStorage.getItem('shiba_console_h')) || 175)
 const consoleCollapsed = ref(false)
 const aiWidth = ref<number>(Number(localStorage.getItem('shiba_ai_w')) || 310)
-const activeSplit = ref<'sidebar' | 'split' | 'console' | 'ai' | null>(null)
+const activeSplit = ref<'sidebar' | 'outline' | 'split' | 'console' | 'ai' | null>(null)
 
 function bindDrag(
-  kind: 'sidebar' | 'split' | 'console' | 'ai',
+  kind: 'sidebar' | 'outline' | 'split' | 'console' | 'ai',
   axis: 'col' | 'row',
   onMove: (ev: PointerEvent) => void,
   onDone: () => void
@@ -530,6 +608,29 @@ function startAiResize(e: PointerEvent) {
   )
 }
 
+function startOutlineResize(e: PointerEvent) {
+  e.preventDefault()
+  const startY = e.clientY
+  const startH = outlineHeight.value
+  bindDrag(
+    'outline',
+    'row',
+    (ev) => {
+      outlineHeight.value = Math.max(90, Math.min(540, Math.round(startH - (ev.clientY - startY))))
+    },
+    () => localStorage.setItem('shiba_outline_h', String(outlineHeight.value))
+  )
+}
+
+function toggleOutlineFromBar() {
+  if (!showSidebar.value) {
+    showSidebar.value = true
+    outlineCollapsed.value = false
+  } else {
+    outlineCollapsed.value = !outlineCollapsed.value
+  }
+}
+
 function focusFormDesigner() {
   if (!isFormActive.value) {
     const firstForm = workspace.value.components.find((c) => c.kind === 'form')
@@ -600,6 +701,76 @@ const editorLanguage = computed(() => {
   return 'vba'
 })
 
+// 代码大纲节点解析 + 鼠标/光标自动宏高亮
+const outlineSymbols = computed<VbaOutlineSymbol[]>(() => {
+  if (editorLanguage.value !== 'vba') return []
+  return parseVbaOutline(editorText.value)
+})
+
+const runnableMacros = computed(() =>
+  outlineSymbols.value.filter((s) => s.isDirectlyRunnable)
+)
+
+const cursorSymbol = computed(() => findSymbolAtLine(outlineSymbols.value, cursorPos.value.line))
+
+const editorHoveredSymbol = computed(() => findSymbolAtLine(outlineSymbols.value, editorHoverLine.value))
+
+const effectiveHoveredSymbol = computed(() => outlineHoveredSymbol.value || editorHoveredSymbol.value)
+
+const highlightedMacroRange = computed<HighlightRange | null>(() => {
+  if (editorLanguage.value !== 'vba') return null
+  const hov = effectiveHoveredSymbol.value
+  if (hov && hov.isMacro) {
+    return { startLine: hov.startLine, endLine: hov.endLine, isHover: true }
+  }
+  const cur = cursorSymbol.value
+  if (cur && cur.isMacro) {
+    return { startLine: cur.startLine, endLine: cur.endLine, isHover: false }
+  }
+  return null
+})
+
+const activeMacroBreadcrumb = computed(() => {
+  const hov = effectiveHoveredSymbol.value
+  if (hov && hov.isMacro) return hov
+  const cur = cursorSymbol.value
+  if (cur && cur.isMacro) return cur
+  return null
+})
+
+const hasSelectedCode = computed(
+  () => editorLanguage.value === 'vba' && selectedCode.value.text.trim().length > 0
+)
+
+const runActiveLabel = computed(() => {
+  if (activeComponent.value?.kind === 'form') return '实机预览窗体'
+  if (activeComponent.value?.kind === 'module') {
+    const cur = cursorSymbol.value
+    const targetSub =
+      cur && cur.isDirectlyRunnable ? cur.name : selectedSub.value || runnableMacros.value[0]?.name
+    if (targetSub) return `运行 ${targetSub}()`
+  }
+  return '实机运行'
+})
+
+function onEditorCursorChange(pos: { line: number; col: number }) {
+  cursorPos.value = pos
+  // Auto-sync selectedSub when cursor moves into a runnable macro inside a standard module
+  if (activeComponent.value?.kind === 'module') {
+    const sym = findSymbolAtLine(outlineSymbols.value, pos.line)
+    if (sym && sym.isDirectlyRunnable) {
+      selectedSub.value = sym.name
+    }
+  }
+}
+
+function onOutlineJump(sym: VbaOutlineSymbol) {
+  if (activeComponent.value?.kind === 'module' && sym.isDirectlyRunnable) {
+    selectedSub.value = sym.name
+  }
+  jumpToEditorLine(sym.startLine)
+}
+
 const activeDiagnostics = computed(() => {
   if (!activeComponent.value) return []
   return workspace.value.diagnostics.filter(
@@ -636,8 +807,14 @@ function selectComponent(comp: VbaComponent) {
   savedEditorText.value = comp.code || ''
   activeFormLayout.value = comp.formLayout ? JSON.parse(JSON.stringify(comp.formLayout)) : null
   layoutDirty.value = false
-  if (comp.kind === 'module' && comp.subs.length > 0) {
-    selectedSub.value = comp.subs[0]
+  selectedCode.value = { text: '', startLine: 1, endLine: 1 }
+  editorHoverLine.value = null
+  outlineHoveredSymbol.value = null
+  if (comp.kind === 'module') {
+    const parsed = parseVbaOutline(comp.code || '').filter((s) => s.isDirectlyRunnable)
+    selectedSub.value = parsed[0]?.name || comp.subs[0] || ''
+  } else {
+    selectedSub.value = ''
   }
 }
 
@@ -888,14 +1065,26 @@ async function handleBuild() {
   }
 }
 
-async function handleRunActive() {
+async function handleRunActive(overrideSub?: string) {
   if (!activeComponent.value || isRunning.value) return
   if (isDirty.value) await handleSave()
   isRunning.value = true
-  const isForm = activeComponent.value.kind === 'form'
+  const isForm = activeComponent.value.kind === 'form' && !overrideSub
   const target = activeComponent.value.name
-  const sub = isForm ? undefined : selectedSub.value || activeComponent.value.subs[0]
-  log(`正在编译并拉起 ${platformInfo.value.os} Office 实机运行: ${target}${sub ? '.' + sub : '.Show'}...`)
+  const curSym = cursorSymbol.value
+  const sub = isForm
+    ? undefined
+    : overrideSub ||
+      (curSym && curSym.isDirectlyRunnable ? curSym.name : '') ||
+      selectedSub.value ||
+      runnableMacros.value[0]?.name ||
+      activeComponent.value.subs[0]
+  if (!isForm && !sub) {
+    isRunning.value = false
+    showToast('当前文件未找到可直接运行的无参宏，可选中代码片段点击「运行选中代码」', 'error')
+    return
+  }
+  log(`正在编译并拉起 ${platformInfo.value.os} Office 实机运行: ${target}${sub ? '.' + sub + '()' : '.Show'}...`)
   try {
     const res = await api.runInNativeOffice(
       workspace.value.rootDir,
@@ -911,6 +1100,53 @@ async function handleRunActive() {
     }
   } catch (err) {
     log(`运行出错: ${String(err)}`, 'error')
+  } finally {
+    isRunning.value = false
+  }
+}
+
+async function handleRunOutlineMacro(sym: VbaOutlineSymbol) {
+  if (!sym.isDirectlyRunnable) {
+    showToast(`${sym.name} 需要传入参数，请先在代码中选中调用语句执行`, 'error')
+    return
+  }
+  selectedSub.value = sym.name
+  await handleRunActive(sym.name)
+}
+
+async function handleRunSelection() {
+  if (isRunning.value) return
+  const liveSelected = (monacoRef.value?.getSelectedText() || selectedCode.value.text || '').trim()
+  if (!liveSelected) {
+    // If nothing selected, fall back cleanly to running the macro under cursor
+    await handleRunActive()
+    return
+  }
+  if (isDirty.value) await handleSave()
+  isRunning.value = true
+  const target = activeComponent.value?.name || 'mod_ShibaIdeRun'
+  const lineRange = `L${selectedCode.value.startLine}${
+    selectedCode.value.endLine > selectedCode.value.startLine ? '-' + selectedCode.value.endLine : ''
+  }`
+  log(`正在编译并在 ${platformInfo.value.os} Office 中运行选中宏代码 (${target} ${lineRange})...`)
+  try {
+    const res = await api.runInNativeOffice(
+      workspace.value.rootDir,
+      'snippet',
+      target,
+      undefined,
+      liveSelected
+    )
+    if (res.success) {
+      log(`[${res.platform}] ${res.message} (${res.durationMs} ms)`, 'success')
+      if (res.stdout) log(res.stdout, 'info')
+      showToast('选中代码执行成功', 'success')
+    } else {
+      log(`[${res.platform}] 运行失败: ${res.error || res.message}`, 'error')
+      showToast('选中代码运行出错，详见控制台输出', 'error')
+    }
+  } catch (err) {
+    log(`运行选中代码出错: ${String(err)}`, 'error')
   } finally {
     isRunning.value = false
   }
@@ -1015,6 +1251,9 @@ function onGlobalKeydown(e: KeyboardEvent) {
   } else if (e.key === 'F7') {
     e.preventDefault()
     handleBuild()
+  } else if (e.key === 'F5' && e.shiftKey) {
+    e.preventDefault()
+    handleRunSelection()
   } else if (e.key === 'F5') {
     e.preventDefault()
     handleRunActive()
@@ -1038,11 +1277,49 @@ watch(
 </script>
 
 <style scoped>
-.sidebar-wrap,
+.sidebar-wrap {
+  flex-shrink: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sidebar-explorer-pane {
+  flex: 1;
+  min-height: 120px;
+  display: flex;
+  overflow: hidden;
+}
+.sidebar-outline-pane {
+  flex-shrink: 0;
+  min-height: 28px;
+  display: flex;
+  overflow: hidden;
+}
 .ai-wrap {
   flex-shrink: 0;
   min-height: 0;
   display: flex;
+}
+.crumb-symbol {
+  font-size: 11.5px;
+  color: #3794ff;
+  font-family: var(--ui-font-mono);
+  white-space: nowrap;
+}
+[data-theme="light"] .crumb-symbol {
+  color: #005fb8;
+}
+.run-sel-btn {
+  background: rgba(55, 148, 255, 0.2);
+  border-color: rgba(55, 148, 255, 0.55);
+  color: #3794ff;
+  font-weight: 500;
+}
+[data-theme="light"] .run-sel-btn {
+  color: #005fb8;
+}
+.run-sel-btn:hover:not(:disabled) {
+  background: rgba(55, 148, 255, 0.32);
 }
 .sub-picker {
   height: 24px;

@@ -118,6 +118,7 @@ pub async fn run_in_native_office(
     entry_kind: String,
     target_name: String,
     sub_name: Option<String>,
+    code_snippet: Option<String>,
 ) -> Result<RunResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
         run_workspace_entry_in_office(
@@ -125,6 +126,7 @@ pub async fn run_in_native_office(
             &entry_kind,
             &target_name,
             sub_name.as_deref(),
+            code_snippet.as_deref(),
         )
     })
     .await

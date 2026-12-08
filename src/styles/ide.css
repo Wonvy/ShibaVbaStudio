@@ -466,6 +466,49 @@ textarea:focus {
   user-select: none !important;
 }
 
+/* ==================== Monaco Active / Hovered Macro Highlights ==================== */
+.vsc-macro-gutter-active {
+  border-left: 3px solid #007acc;
+  margin-left: 2px;
+}
+
+.vsc-macro-gutter-hover {
+  border-left: 3px solid #3794ff;
+  margin-left: 2px;
+}
+
+.vsc-macro-head-active {
+  background: rgba(0, 122, 204, 0.14);
+}
+
+.vsc-macro-head-hover {
+  background: rgba(55, 148, 255, 0.18);
+}
+
+.vsc-macro-body-active {
+  background: rgba(0, 122, 204, 0.045);
+}
+
+.vsc-macro-body-hover {
+  background: rgba(55, 148, 255, 0.075);
+}
+
+[data-theme="light"] .vsc-macro-head-active {
+  background: rgba(0, 122, 204, 0.11);
+}
+
+[data-theme="light"] .vsc-macro-head-hover {
+  background: rgba(0, 122, 204, 0.16);
+}
+
+[data-theme="light"] .vsc-macro-body-active {
+  background: rgba(0, 122, 204, 0.04);
+}
+
+[data-theme="light"] .vsc-macro-body-hover {
+  background: rgba(0, 122, 204, 0.065);
+}
+
 /* ==================== Iconic VS Code Blue Status Bar (22px) ==================== */
 .ide-statusbar {
   height: 22px;

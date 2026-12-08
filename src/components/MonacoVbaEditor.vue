@@ -8,11 +8,24 @@ import * as monaco from 'monaco-editor'
 import type { DiagnosticItem } from '../types/ide'
 import { registerVbaLanguage } from '../utils/vbaMonaco'
 
+export interface HighlightRange {
+  startLine: number
+  endLine: number
+  isHover?: boolean
+}
+
+export interface SelectionInfo {
+  text: string
+  startLine: number
+  endLine: number
+}
+
 const props = defineProps<{
   modelValue: string
   language?: string
   theme: 'dark' | 'light'
   diagnostics?: DiagnosticItem[]
+  highlightedRange?: HighlightRange | null
   readonly?: boolean
 }>()
 
@@ -20,11 +33,16 @@ const emit = defineEmits<{
   (e: 'update:modelValue', val: string): void
   (e: 'save'): void
   (e: 'cursor-change', pos: { line: number; col: number }): void
+  (e: 'selection-change', sel: SelectionInfo): void
+  (e: 'hover-line', line: number | null): void
+  (e: 'run-selection'): void
 }>()
 
 const containerRef = ref<HTMLElement | null>(null)
 let editor: monaco.editor.IStandaloneCodeEditor | null = null
+let macroDecorations: monaco.editor.IEditorDecorationsCollection | null = null
 let syncingFromProp = false
+let lastHoverLine: number | null = null
 
 function resolveMonacoTheme() {
   return props.theme === 'dark' ? 'shiba-vba-dark' : 'shiba-vba-light'
@@ -50,6 +68,37 @@ function applyDiagnostics() {
   monaco.editor.setModelMarkers(model, 'shiba-mac-compat', markers)
 }
 
+function applyHighlightedRange() {
+  if (!editor || !macroDecorations) return
+  const model = editor.getModel()
+  const rng = props.highlightedRange
+  if (!model || !rng || rng.startLine < 1) {
+    macroDecorations.clear()
+    return
+  }
+  const maxLine = model.getLineCount()
+  const s = Math.max(1, Math.min(maxLine, rng.startLine))
+  const e = Math.max(s, Math.min(maxLine, rng.endLine))
+  const decos: monaco.editor.IModelDeltaDecoration[] = [
+    {
+      range: new monaco.Range(s, 1, e, 1),
+      options: {
+        isWholeLine: true,
+        className: rng.isHover ? 'vsc-macro-body-hover' : 'vsc-macro-body-active',
+        linesDecorationsClassName: rng.isHover ? 'vsc-macro-gutter-hover' : 'vsc-macro-gutter-active',
+      },
+    },
+    {
+      range: new monaco.Range(s, 1, s, 1),
+      options: {
+        isWholeLine: true,
+        className: rng.isHover ? 'vsc-macro-head-hover' : 'vsc-macro-head-active',
+      },
+    },
+  ]
+  macroDecorations.set(decos)
+}
+
 function revealLine(line: number) {
   if (!editor) return
   editor.revealLineInCenter(line)
@@ -57,7 +106,15 @@ function revealLine(line: number) {
   editor.focus()
 }
 
-defineExpose({ revealLine })
+function getSelectedText(): string {
+  if (!editor) return ''
+  const model = editor.getModel()
+  const sel = editor.getSelection()
+  if (!model || !sel || sel.isEmpty()) return ''
+  return model.getValueInRange(sel)
+}
+
+defineExpose({ revealLine, getSelectedText })
 
 onMounted(() => {
   registerVbaLanguage()
@@ -68,7 +125,7 @@ onMounted(() => {
     theme: resolveMonacoTheme(),
     readOnly: Boolean(props.readonly),
     automaticLayout: true,
-    fontFamily: '"JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Consolas, monospace',
+    fontFamily: '"Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, Menlo, monospace',
     fontSize: 13,
     lineHeight: 20,
     minimap: { enabled: true },
@@ -80,6 +137,8 @@ onMounted(() => {
     renderLineHighlight: 'all',
   })
 
+  macroDecorations = editor.createDecorationsCollection([])
+
   editor.onDidChangeModelContent(() => {
     if (syncingFromProp || !editor) return
     emit('update:modelValue', editor.getValue())
@@ -89,11 +148,51 @@ onMounted(() => {
     emit('cursor-change', { line: e.position.lineNumber, col: e.position.column })
   })
 
+  editor.onDidChangeCursorSelection((e) => {
+    if (!editor) return
+    const model = editor.getModel()
+    if (!model) return
+    const sel = e.selection
+    const text = sel.isEmpty() ? '' : model.getValueInRange(sel)
+    emit('selection-change', {
+      text,
+      startLine: sel.startLineNumber,
+      endLine: sel.endLineNumber,
+    })
+  })
+
+  editor.onMouseMove((e) => {
+    const line = e.target?.position?.lineNumber ?? null
+    if (line !== lastHoverLine) {
+      lastHoverLine = line
+      emit('hover-line', line)
+    }
+  })
+
+  editor.onMouseLeave(() => {
+    if (lastHoverLine !== null) {
+      lastHoverLine = null
+      emit('hover-line', null)
+    }
+  })
+
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
     emit('save')
   })
 
+  editor.addAction({
+    id: 'shiba.runSelectedMacroCode',
+    label: '▶ 在 Office 中运行选中 VBA 代码',
+    keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F5],
+    contextMenuGroupId: '1_modification',
+    contextMenuOrder: 0.5,
+    run: () => {
+      emit('run-selection')
+    },
+  })
+
   applyDiagnostics()
+  applyHighlightedRange()
 })
 
 watch(
@@ -105,6 +204,7 @@ watch(
     editor.setValue(val)
     syncingFromProp = false
     applyDiagnostics()
+    applyHighlightedRange()
   }
 )
 
@@ -125,8 +225,10 @@ watch(
 )
 
 watch(() => props.diagnostics, applyDiagnostics, { deep: true })
+watch(() => props.highlightedRange, applyHighlightedRange, { deep: true })
 
 onBeforeUnmount(() => {
+  macroDecorations?.clear()
   editor?.dispose()
   editor = null
 })

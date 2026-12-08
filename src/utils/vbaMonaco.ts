@@ -1,4 +1,5 @@
 import * as monaco from 'monaco-editor'
+import { parseVbaOutline } from './vbaOutline'
 
 let registered = false
 
@@ -108,6 +109,35 @@ export function registerVbaLanguage() {
           range,
         })),
       }
+    },
+  })
+
+  monaco.languages.registerDocumentSymbolProvider('vba', {
+    provideDocumentSymbols(model) {
+      const syms = parseVbaOutline(model.getValue())
+      const kindMap: Record<string, monaco.languages.SymbolKind> = {
+        sub: monaco.languages.SymbolKind.Method,
+        function: monaco.languages.SymbolKind.Function,
+        property: monaco.languages.SymbolKind.Property,
+        type: monaco.languages.SymbolKind.Struct,
+        enum: monaco.languages.SymbolKind.Enum,
+        const: monaco.languages.SymbolKind.Constant,
+        declare: monaco.languages.SymbolKind.Interface,
+        event: monaco.languages.SymbolKind.Event,
+        field: monaco.languages.SymbolKind.Field,
+      }
+      return syms.map((s) => {
+        const endCol = Math.max(1, model.getLineMaxColumn(Math.min(model.getLineCount(), s.endLine)))
+        const headCol = Math.max(1, model.getLineMaxColumn(Math.min(model.getLineCount(), s.startLine)))
+        return {
+          name: s.name,
+          detail: s.params || s.returnType || s.kind,
+          kind: kindMap[s.kind] ?? monaco.languages.SymbolKind.Method,
+          tags: [],
+          range: new monaco.Range(s.startLine, 1, s.endLine, endCol),
+          selectionRange: new monaco.Range(s.startLine, 1, s.startLine, headCol),
+        }
+      })
     },
   })
 
