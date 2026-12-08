@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+src-tauri/gen/
+.shiba-cache/
+*.pptm
+*.ppam
+*.xlsm
+*.xlam
+*.docm
+.DS_Store
+Thumbs.db

@@ -1,0 +1,76 @@
+/* ShibaVBA Studio 设计令牌（继承自 ShibaPPT 视觉体系，支持浅色 / 深色无缝切换） */
+
+:root,
+[data-theme="light"] {
+  --sh-background: 0 0% 94.1%;
+  --sh-foreground: 240 10% 8%;
+  --sh-card: 0 0% 100%;
+  --sh-card-foreground: 240 10% 8%;
+  --sh-popover: 0 0% 98%;
+  --sh-popover-foreground: 240 10% 8%;
+  --sh-primary: 35 86% 45%;
+  --sh-primary-hover: 35 86% 39%;
+  --sh-primary-foreground: 0 0% 100%;
+  --sh-secondary: 240 4.8% 89.5%;
+  --sh-muted: 240 4.8% 91%;
+  --sh-muted-foreground: 240 3.8% 44%;
+  --sh-accent: 240 4.8% 86.5%;
+  --sh-destructive: 0 84% 56%;
+  --sh-success: 142 71% 38%;
+  --sh-warning: 38 92% 46%;
+  --sh-info: 217 91% 52%;
+  --sh-border: 240 5.9% 84%;
+  --sh-input: 240 5.9% 78%;
+  --sh-shadow: 0 0% 0% / 0.12;
+}
+
+[data-theme="dark"] {
+  --sh-background: 240 6% 7%;
+  --sh-foreground: 0 0% 96%;
+  --sh-card: 240 5% 10.5%;
+  --sh-card-foreground: 0 0% 96%;
+  --sh-popover: 240 5% 13%;
+  --sh-popover-foreground: 0 0% 96%;
+  --sh-primary: 35 86% 50%;
+  --sh-primary-hover: 35 86% 44%;
+  --sh-primary-foreground: 0 0% 100%;
+  --sh-secondary: 240 4% 16%;
+  --sh-muted: 240 4% 14%;
+  --sh-muted-foreground: 240 5% 63%;
+  --sh-accent: 240 4% 20%;
+  --sh-destructive: 0 74% 55%;
+  --sh-success: 142 69% 46%;
+  --sh-warning: 38 92% 55%;
+  --sh-info: 213 94% 64%;
+  --sh-border: 240 4% 20%;
+  --sh-input: 240 4% 26%;
+  --sh-shadow: 0 0% 0% / 0.42;
+}
+
+:root {
+  --ui-radius-sm: 4px;
+  --ui-radius: 6px;
+  --ui-radius-lg: 8px;
+  --ui-font-xs: 11px;
+  --ui-font-sm: 11.5px;
+  --ui-font-md: 12.5px;
+  --ui-font-lg: 13.5px;
+  --ui-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --ui-font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Consolas, monospace;
+
+  --bg-root: hsl(var(--sh-background));
+  --bg-sidebar: hsl(var(--sh-card));
+  --bg-surface: hsl(var(--sh-popover));
+  --bg-hover: hsl(var(--sh-accent));
+  --bg-active: hsl(var(--sh-primary) / 0.15);
+  --border: hsl(var(--sh-border));
+  --text-main: hsl(var(--sh-foreground));
+  --text-muted: hsl(var(--sh-muted-foreground));
+  --accent: hsl(var(--sh-primary));
+  --accent-hover: hsl(var(--sh-primary-hover));
+  --accent-fg: hsl(var(--sh-primary-foreground));
+  --success: hsl(var(--sh-success));
+  --warning: hsl(var(--sh-warning));
+  --danger: hsl(var(--sh-destructive));
+  --info: hsl(var(--sh-info));
+}

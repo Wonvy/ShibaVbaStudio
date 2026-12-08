@@ -1,0 +1,967 @@
+<template>
+  <div
+    class="dc-node"
+    :class="[
+      `dc-type-${(control.type || 'control').toLowerCase()}`,
+      {
+        'is-selected': isSelected,
+        'is-outlined': showOutlines,
+        'is-hidden': control.visible === false,
+        'is-disabled': control.enabled === false,
+        'is-interactive': interactiveMode,
+        'is-shiba-skin': skinMode === 'shiba',
+        'is-mac-font': platformPreview === 'macos',
+        'is-drop-target': isDropTarget,
+      },
+    ]"
+    :style="boxStyle"
+    :title="tooltip"
+    @pointerdown.stop="onPointerDown"
+    @dblclick.stop="emit('dblclick-control', control)"
+    @dragover.stop="onContainerDragOver"
+    @dragleave.stop="isDropTarget = false"
+    @drop.stop="onContainerDrop"
+  >
+    <span v-if="showOutlines || isSelected" class="dc-tag">{{ control.name }}</span>
+
+    <!-- 1. ShibaSlider (纯 MSForms 跨平台自绘滑块 — 交互模式下可直接拖动！) -->
+    <div
+      v-if="control.type === 'ShibaSlider'"
+      class="dc-shiba-slider"
+      @pointerdown="onSliderPointerDown"
+    >
+      <div class="dc-slider-track">
+        <div class="dc-slider-fill" :style="{ width: `${sliderPercent}%` }"></div>
+        <div class="dc-slider-thumb" :style="{ left: `${sliderPercent}%` }"></div>
+      </div>
+      <span class="dc-slider-val">{{ sliderValue }}</span>
+    </div>
+
+    <!-- 2. ShibaListView (纯 MSForms 跨平台自绘多列表) -->
+    <div v-else-if="control.type === 'ShibaListView'" class="dc-shiba-listview">
+      <div class="dc-lv-header">
+        <span v-if="listViewCheckboxes" class="dc-lv-chk-col">☑</span>
+        <span
+          v-for="(col, i) in listViewColumns"
+          :key="i"
+          class="dc-lv-col"
+          :style="{ width: col.width ? `${col.width}px` : undefined, flex: col.width ? 'none' : 1 }"
+        >
+          {{ col.title }}
+        </span>
+      </div>
+      <div class="dc-lv-body">
+        <div v-for="r in 3" :key="r" class="dc-lv-row" :class="{ active: r === 1 }">
+          <span v-if="listViewCheckboxes" class="dc-lv-chk-col">{{ r === 1 ? '☑' : '☐' }}</span>
+          <span
+            v-for="(col, i) in listViewColumns"
+            :key="i"
+            class="dc-lv-cell"
+            :style="{ width: col.width ? `${col.width}px` : undefined, flex: col.width ? 'none' : 1 }"
+          >
+            {{ i === 0 ? r : `${col.title} #${r}` }}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. ShibaProgressBar (纯 MSForms 跨平台自绘进度条) -->
+    <div v-else-if="control.type === 'ShibaProgressBar'" class="dc-shiba-progress">
+      <div class="dc-pb-fill" :style="{ width: `${progressPercent}%` }"></div>
+      <span v-if="progressShowText" class="dc-pb-text" :class="{ light: progressPercent >= 55 }">
+        {{ Math.round(progressPercent) }}%
+      </span>
+    </div>
+
+    <!-- 4. ShibaSwitch (纯 MSForms 现代开关 — 交互模式下可直接切换！) -->
+    <div
+      v-else-if="control.type === 'ShibaSwitch'"
+      class="dc-shiba-switch"
+      @click="onSwitchClick"
+    >
+      <span class="dc-sw-track" :class="{ on: switchChecked }">
+        <span class="dc-sw-knob"></span>
+      </span>
+      <span v-if="control.caption" class="dc-sw-label">{{ control.caption }}</span>
+    </div>
+
+    <!-- 5. ShibaFlatButton (纯 MSForms 扁平悬停/按下微交互按钮) -->
+    <div
+      v-else-if="control.type === 'ShibaFlatButton'"
+      class="dc-shiba-btn"
+      :class="`role-${flatBtnRole}`"
+      :style="flatBtnStyle"
+    >
+      <span>{{ control.caption || control.name }}</span>
+    </div>
+
+    <!-- 6. Label -->
+    <div v-else-if="control.type === 'Label'" class="dc-label" :style="labelStyle">
+      {{ control.caption }}
+    </div>
+
+    <!-- 7. CommandButton -->
+    <div
+      v-else-if="control.type === 'CommandButton' || control.type === 'ToggleButton'"
+      class="dc-button"
+      :class="{ flat: skinMode === 'shiba' }"
+      :style="buttonStyle"
+    >
+      <span>{{ control.caption || control.name }}</span>
+    </div>
+
+    <!-- 8. TextBox -->
+    <div
+      v-else-if="control.type === 'TextBox'"
+      class="dc-textbox"
+      :class="{ multiline: control.multiLine, flat: skinMode === 'shiba' }"
+      :style="inputStyle"
+    >
+      <input
+        v-if="interactiveMode && !control.multiLine"
+        type="text"
+        :value="control.value || ''"
+        class="dc-live-input"
+        @click.stop
+        @input="onLiveTextInput"
+      />
+      <span v-else>{{ displayTextValue }}</span>
+    </div>
+
+    <!-- 9. ComboBox -->
+    <div v-else-if="control.type === 'ComboBox'" class="dc-combobox" :class="{ flat: skinMode === 'shiba' }" :style="inputStyle">
+      <span class="dc-combo-val">{{ control.value || '' }}</span>
+      <span class="dc-combo-arrow">▾</span>
+    </div>
+
+    <!-- 10. ListBox -->
+    <div v-else-if="control.type === 'ListBox'" class="dc-listbox" :class="{ flat: skinMode === 'shiba' }" :style="inputStyle">
+      <div class="dc-lb-content">{{ control.value || '' }}</div>
+      <div class="dc-lb-scroll"><span>▴</span><span>▾</span></div>
+    </div>
+
+    <!-- 11. CheckBox -->
+    <div v-else-if="control.type === 'CheckBox'" class="dc-check" :style="checkStyle">
+      <span class="dc-chk-box" :class="{ checked: isChecked }">{{ isChecked ? '✓' : '' }}</span>
+      <span>{{ control.caption }}</span>
+    </div>
+
+    <!-- 12. OptionButton -->
+    <div v-else-if="control.type === 'OptionButton'" class="dc-check" :style="checkStyle">
+      <span class="dc-radio-box" :class="{ checked: isChecked }">
+        <span v-if="isChecked" class="dc-radio-dot"></span>
+      </span>
+      <span>{{ control.caption }}</span>
+    </div>
+
+    <!-- 13. Frame (支持递归子控件与拖拽放入！) -->
+    <div v-else-if="control.type === 'Frame'" class="dc-frame" :class="{ flat: skinMode === 'shiba' }" :style="frameStyle">
+      <div v-if="control.caption" class="dc-frame-legend" :style="frameLegendStyle">{{ control.caption }}</div>
+      <div class="dc-frame-inner">
+        <DesignerControlNode
+          v-for="(child, idx) in control.children || []"
+          :key="`${child.name}-${idx}`"
+          :control="child"
+          :selected-names="selectedNames"
+          :show-outlines="showOutlines"
+          :interactive-mode="interactiveMode"
+          :skin-mode="skinMode"
+          :platform-preview="platformPreview"
+          :form-back-color="control.backColor || formBackColor"
+          :form-font-name="control.fontName || formFontName"
+          :form-font-size="control.fontSize || formFontSize"
+          :scale="scale"
+          @select-control="(c, shift) => emit('select-control', c, shift)"
+          @start-move="(c, e) => emit('start-move', c, e)"
+          @start-resize="(c, dir, e) => emit('start-resize', c, dir, e)"
+          @dblclick-control="(c) => emit('dblclick-control', c)"
+          @drop-in-container="(target, payload, pos) => emit('drop-in-container', target, payload, pos)"
+          @update-widget-val="(c, k, v) => emit('update-widget-val', c, k, v)"
+        />
+      </div>
+    </div>
+
+    <!-- 14. MultiPage (可点击切换页签 + 支持往激活页拖入控件！) -->
+    <div v-else-if="control.type === 'MultiPage'" class="dc-multipage" :style="frameStyle">
+      <div class="dc-mp-tabs">
+        <button
+          v-for="(cap, idx) in multiPageTabs"
+          :key="idx"
+          type="button"
+          class="dc-mp-tab"
+          :class="{ active: idx === activePageIdx }"
+          @click.stop="activePageIdx = idx"
+        >
+          {{ cap }}
+        </button>
+      </div>
+      <div class="dc-mp-page">
+        <DesignerControlNode
+          v-for="(child, idx) in activePageChildren"
+          :key="`${child.name}-${idx}`"
+          :control="child"
+          :selected-names="selectedNames"
+          :show-outlines="showOutlines"
+          :interactive-mode="interactiveMode"
+          :skin-mode="skinMode"
+          :platform-preview="platformPreview"
+          :form-back-color="control.backColor || formBackColor"
+          :form-font-name="control.fontName || formFontName"
+          :form-font-size="control.fontSize || formFontSize"
+          :scale="scale"
+          @select-control="(c, shift) => emit('select-control', c, shift)"
+          @start-move="(c, e) => emit('start-move', c, e)"
+          @start-resize="(c, dir, e) => emit('start-resize', c, dir, e)"
+          @dblclick-control="(c) => emit('dblclick-control', c)"
+          @drop-in-container="(target, payload, pos) => emit('drop-in-container', target, payload, pos)"
+          @update-widget-val="(c, k, v) => emit('update-widget-val', c, k, v)"
+        />
+      </div>
+    </div>
+
+    <!-- 15. TabStrip -->
+    <div v-else-if="control.type === 'TabStrip'" class="dc-multipage" :style="frameStyle">
+      <div class="dc-mp-tabs">
+        <button
+          v-for="(cap, idx) in control.tabCaptions?.length ? control.tabCaptions : ['Tab1', 'Tab2']"
+          :key="idx"
+          type="button"
+          class="dc-mp-tab"
+          :class="{ active: idx === activePageIdx }"
+          @click.stop="activePageIdx = idx"
+        >
+          {{ cap }}
+        </button>
+      </div>
+      <div class="dc-mp-page"></div>
+    </div>
+
+    <!-- 16. SpinButton -->
+    <div v-else-if="control.type === 'SpinButton'" class="dc-spin" :class="{ horizontal: isHorizontal }">
+      <span>{{ isHorizontal ? '◂' : '▴' }}</span>
+      <span>{{ isHorizontal ? '▸' : '▾' }}</span>
+    </div>
+
+    <!-- 17. ScrollBar -->
+    <div v-else-if="control.type === 'ScrollBar'" class="dc-scroll" :class="{ horizontal: isHorizontal }">
+      <span class="dc-scroll-arr">{{ isHorizontal ? '◂' : '▴' }}</span>
+      <span class="dc-scroll-trk"><span class="dc-scroll-thb"></span></span>
+      <span class="dc-scroll-arr">{{ isHorizontal ? '▸' : '▾' }}</span>
+    </div>
+
+    <!-- 18. Image -->
+    <div v-else-if="control.type === 'Image'" class="dc-image">
+      <img v-if="control.pictureDataUrl" :src="control.pictureDataUrl" class="dc-img-pic" draggable="false" />
+      <span v-else class="dc-img-ph">{{ control.name }}</span>
+    </div>
+
+    <!-- 19. Legacy ActiveX Warning Placeholder -->
+    <div v-else class="dc-activex">
+      <span class="dc-ax-badge">ActiveX 仅Win</span>
+      <span class="dc-ax-name">{{ control.name }}</span>
+      <span class="dc-ax-sub">{{ control.activexInfo?.progId || control.type }}</span>
+    </div>
+
+    <!-- 8-Handle Resize Grips (design mode & selected) -->
+    <template v-if="isSelected && !interactiveMode">
+      <span
+        v-for="dir in resizeDirs"
+        :key="dir"
+        class="dc-handle"
+        :class="`h-${dir}`"
+        @pointerdown.stop="emit('start-resize', control, dir, $event)"
+      ></span>
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import type { FormControl } from '../types/ide'
+import { getControlTypeLabel } from '../utils/designerHelpers'
+
+defineOptions({ name: 'DesignerControlNode' })
+
+const props = defineProps<{
+  control: FormControl
+  selectedNames: string[]
+  showOutlines: boolean
+  interactiveMode: boolean
+  skinMode: 'shiba' | 'native'
+  platformPreview: 'windows' | 'macos'
+  formBackColor: string
+  formFontName: string
+  formFontSize: number
+  scale: number
+}>()
+
+const emit = defineEmits<{
+  (e: 'select-control', ctrl: FormControl, shift: boolean): void
+  (e: 'start-move', ctrl: FormControl, ev: PointerEvent): void
+  (e: 'start-resize', ctrl: FormControl, dir: string, ev: PointerEvent): void
+  (e: 'dblclick-control', ctrl: FormControl): void
+  (e: 'drop-in-container', target: FormControl, toolboxType: string, pos: { x: number; y: number }): void
+  (e: 'update-widget-val', ctrl: FormControl, key: string, val: unknown): void
+}>()
+
+const resizeDirs = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+const activePageIdx = ref(Math.max(0, props.control.activeTabIndex || 0))
+const isDropTarget = ref(false)
+
+watch(
+  () => props.control.activeTabIndex,
+  (v) => {
+    activePageIdx.value = Math.max(0, v || 0)
+  }
+)
+
+const isSelected = computed(() =>
+  props.selectedNames.some((n) => n.toLowerCase() === props.control.name.toLowerCase())
+)
+
+const tooltip = computed(() => {
+  const c = props.control
+  const lines = [
+    `${c.name} (${getControlTypeLabel(c.type)})`,
+    `位置: ${Math.round(c.left)}, ${Math.round(c.top)} | 尺寸: ${Math.round(c.width)}×${Math.round(c.height)} px`,
+  ]
+  if (c.activexInfo) {
+    lines.push(`⚠ Windows ActiveX: ${c.activexInfo.progId} ${c.activexInfo.clsid}`)
+    if (c.activexInfo.suggestedWidget) lines.push(`建议一键重绘为: ${c.activexInfo.suggestedWidget}`)
+  }
+  return lines.join('\n')
+})
+
+const resolvedFontFamily = computed(() => {
+  if (props.platformPreview === 'macos') {
+    return '"PingFang SC", -apple-system, "Helvetica Neue", sans-serif'
+  }
+  const f = props.control.fontName || props.formFontName || 'Microsoft YaHei UI'
+  return `"${f}", "Microsoft YaHei UI", "Segoe UI", sans-serif`
+})
+
+const resolvedFontSize = computed(() => {
+  const basePt = Number(props.control.fontSize) || Number(props.formFontSize) || 9
+  // macOS MSForms renders slightly larger visual glyphs relative to Windows 96dpi
+  const factor = props.platformPreview === 'macos' ? 1.42 : 1.333
+  return `${Math.round(basePt * factor * 10) / 10}px`
+})
+
+const boxStyle = computed(() => ({
+  left: `${props.control.left || 0}px`,
+  top: `${props.control.top || 0}px`,
+  width: `${Math.max(10, props.control.width || 60)}px`,
+  height: `${Math.max(10, props.control.height || 20)}px`,
+  fontFamily: resolvedFontFamily.value,
+  fontSize: resolvedFontSize.value,
+  fontWeight: props.control.fontBold ? '700' : '400',
+  fontStyle: props.control.fontItalic ? 'italic' : 'normal',
+  textDecoration: props.control.fontUnderline ? 'underline' : 'none',
+}))
+
+// ShibaSlider helpers
+const sliderMin = computed(() => Number(props.control.widgetProps?.min ?? 0))
+const sliderMax = computed(() => Number(props.control.widgetProps?.max ?? 100))
+const sliderValue = computed(() => Number(props.control.widgetProps?.value ?? 50))
+const sliderPercent = computed(() => {
+  const span = Math.max(1, sliderMax.value - sliderMin.value)
+  return Math.max(0, Math.min(100, ((sliderValue.value - sliderMin.value) / span) * 100))
+})
+
+const onSliderPointerDown = (e: PointerEvent) => {
+  if (!props.interactiveMode) return
+  e.stopPropagation()
+  const el = e.currentTarget as HTMLElement
+  const updateFromClientX = (clientX: number) => {
+    const rect = el.getBoundingClientRect()
+    const trackWidth = Math.max(20, rect.width - 34)
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left - 4) / trackWidth))
+    const val = Math.round(sliderMin.value + ratio * (sliderMax.value - sliderMin.value))
+    emit('update-widget-val', props.control, 'value', val)
+  }
+  updateFromClientX(e.clientX)
+  const onMove = (ev: PointerEvent) => updateFromClientX(ev.clientX)
+  const onUp = () => {
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+}
+
+// ShibaListView helpers
+const listViewCheckboxes = computed(() => Boolean(props.control.widgetProps?.checkboxes))
+const listViewColumns = computed(() => {
+  const raw = String(props.control.widgetProps?.columns || '序号:44,名称:130,状态:64')
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const [title, w] = entry.split(':')
+      return { title: title?.trim() || '列', width: w ? Number(w) : 0 }
+    })
+})
+
+// ShibaProgressBar helpers
+const progressPercent = computed(() => {
+  const min = Number(props.control.widgetProps?.min ?? 0)
+  const max = Number(props.control.widgetProps?.max ?? 100)
+  const val = Number(props.control.widgetProps?.value ?? 50)
+  return Math.max(0, Math.min(100, ((val - min) / Math.max(1, max - min)) * 100))
+})
+const progressShowText = computed(() => props.control.widgetProps?.showText !== false)
+
+// ShibaSwitch helpers
+const switchChecked = computed(() => Boolean(props.control.widgetProps?.value))
+const onSwitchClick = (e: MouseEvent) => {
+  if (!props.interactiveMode) return
+  e.stopPropagation()
+  emit('update-widget-val', props.control, 'value', !switchChecked.value)
+}
+
+// ShibaFlatButton helpers
+const flatBtnRole = computed(() => String(props.control.widgetProps?.role || 'secondary'))
+const flatBtnStyle = computed(() => {
+  if (flatBtnRole.value === 'primary') return { backgroundColor: '#E39123', color: '#FFFFFF', borderColor: '#E39123' }
+  if (flatBtnRole.value === 'danger') return { backgroundColor: '#FFFFFF', color: '#DC2626', borderColor: '#F5D4D4' }
+  return { backgroundColor: '#FFFFFF', color: '#27272A', borderColor: '#E0E0E6' }
+})
+
+const labelStyle = computed(() => ({
+  color: props.control.foreColor || '#27272A',
+  backgroundColor: props.control.backStyle === 1 && props.control.backColor ? props.control.backColor : 'transparent',
+  border: props.control.borderStyle === 1 ? `1px solid ${props.control.borderColor || '#D4D4D8'}` : 'none',
+  textAlign: (props.control.textAlign as 'left' | 'center' | 'right') || 'left',
+}))
+
+const buttonStyle = computed(() => {
+  if (props.skinMode === 'shiba') {
+    return {
+      color: props.control.foreColor || '#27272A',
+      backgroundColor: props.control.backColor || '#FFFFFF',
+      borderColor: '#E0E0E6',
+    }
+  }
+  return {
+    color: props.control.foreColor || '#000000',
+    backgroundColor: props.control.backColor || '#E8E8E8',
+  }
+})
+
+const inputStyle = computed(() => ({
+  color: props.control.foreColor || '#000000',
+  backgroundColor: props.control.backColor || '#FFFFFF',
+  textAlign: (props.control.textAlign as 'left' | 'center' | 'right') || 'left',
+}))
+
+const checkStyle = computed(() => ({
+  color: props.control.foreColor || '#27272A',
+  backgroundColor: props.control.backStyle === 1 && props.control.backColor ? props.control.backColor : 'transparent',
+}))
+
+const frameStyle = computed(() => ({
+  color: props.control.foreColor || '#27272A',
+  backgroundColor: props.control.backColor || (props.skinMode === 'shiba' ? '#FFFFFF' : props.formBackColor || '#F0F0F0'),
+}))
+
+const frameLegendStyle = computed(() => ({
+  color: props.control.foreColor || '#71717A',
+  backgroundColor: props.control.backColor || (props.skinMode === 'shiba' ? '#FFFFFF' : props.formBackColor || '#F0F0F0'),
+}))
+
+const isChecked = computed(() => {
+  const v = String(props.control.value || '').toLowerCase()
+  return v === '1' || v === 'true' || v === '-1'
+})
+
+const displayTextValue = computed(() => {
+  const v = String(props.control.value || '')
+  if (props.control.passwordChar && v.length > 0) return props.control.passwordChar.repeat(v.length)
+  return v
+})
+
+const multiPageTabs = computed(() => {
+  if (props.control.tabCaptions?.length) return props.control.tabCaptions
+  return (props.control.children || []).map((p, i) => p.caption || p.name || `Page${i + 1}`)
+})
+
+const activePageChildren = computed(() => {
+  const pages = props.control.children || []
+  return pages[activePageIdx.value]?.children || []
+})
+
+const isHorizontal = computed(() => {
+  if (props.control.orientation === 1) return true
+  if (props.control.orientation === 0) return false
+  return (props.control.width || 0) > (props.control.height || 0)
+})
+
+const onPointerDown = (e: PointerEvent) => {
+  if (props.interactiveMode) return
+  emit('select-control', props.control, e.shiftKey)
+  emit('start-move', props.control, e)
+}
+
+const onLiveTextInput = (e: Event) => {
+  const val = (e.target as HTMLInputElement).value
+  emit('update-widget-val', props.control, '__value__', val)
+}
+
+const isContainerType = computed(() => props.control.type === 'Frame' || props.control.type === 'MultiPage')
+
+const onContainerDragOver = (e: DragEvent) => {
+  if (!isContainerType.value || props.interactiveMode) return
+  e.preventDefault()
+  isDropTarget.value = true
+}
+
+const onContainerDrop = (e: DragEvent) => {
+  if (!isContainerType.value || props.interactiveMode) return
+  e.preventDefault()
+  isDropTarget.value = false
+  const toolboxType = e.dataTransfer?.getData('application/x-shiba-control')
+  if (!toolboxType) return
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  const x = (e.clientX - rect.left) / props.scale
+  const y = (e.clientY - rect.top) / props.scale - (props.control.type === 'MultiPage' ? 24 : 0)
+  const target =
+    props.control.type === 'MultiPage' && props.control.children?.[activePageIdx.value]
+      ? props.control.children[activePageIdx.value]
+      : props.control
+  emit('drop-in-container', target, toolboxType, { x: Math.max(4, x), y: Math.max(4, y) })
+}
+</script>
+
+<style scoped>
+.dc-node {
+  position: absolute;
+  box-sizing: border-box;
+  cursor: move;
+  user-select: none;
+  line-height: 1.25;
+}
+.dc-node.is-interactive { cursor: default; }
+.dc-node.is-hidden { opacity: 0.35; outline: 1px dashed rgba(0, 0, 0, 0.4); }
+.dc-node.is-disabled { opacity: 0.55; }
+.dc-node.is-outlined { outline: 1px dashed rgba(227, 145, 35, 0.55); }
+.dc-node.is-selected { outline: 2px solid #e39123; z-index: 20; }
+.dc-node.is-drop-target { outline: 2px dashed #22c55e; background: rgba(34, 197, 94, 0.08); }
+
+.dc-tag {
+  position: absolute;
+  left: 0;
+  top: -15px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  line-height: 14px;
+  border-radius: 2px;
+  background: #e39123;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 30;
+}
+
+/* 8 Resize Handles */
+.dc-handle {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  background: #fff;
+  border: 1.5px solid #e39123;
+  border-radius: 1px;
+  z-index: 35;
+}
+.h-nw { left: -4px; top: -4px; cursor: nwse-resize; }
+.h-n  { left: calc(50% - 3.5px); top: -4px; cursor: ns-resize; }
+.h-ne { right: -4px; top: -4px; cursor: nesw-resize; }
+.h-e  { right: -4px; top: calc(50% - 3.5px); cursor: ew-resize; }
+.h-se { right: -4px; bottom: -4px; cursor: nwse-resize; }
+.h-s  { left: calc(50% - 3.5px); bottom: -4px; cursor: ns-resize; }
+.h-sw { left: -4px; bottom: -4px; cursor: nesw-resize; }
+.h-w  { left: -4px; top: calc(50% - 3.5px); cursor: ew-resize; }
+
+/* ShibaSlider */
+.dc-shiba-slider {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+}
+.dc-slider-track {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  background: #dcdce2;
+  border-radius: 99px;
+}
+.dc-slider-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: #e39123;
+  border-radius: 99px;
+}
+.dc-slider-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #e39123;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.dc-slider-val {
+  font-size: 10px;
+  color: #71717a;
+  min-width: 24px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ShibaListView */
+.dc-shiba-listview {
+  width: 100%;
+  height: 100%;
+  background: #fff;
+  border: 1px solid #e0e0e6;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #27272a;
+}
+.dc-lv-header {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  background: #ebebef;
+  border-bottom: 1px solid #e0e0e6;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #52525b;
+  padding: 0 4px;
+}
+.dc-lv-body { flex: 1; overflow: hidden; }
+.dc-lv-row {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 4px;
+  font-size: 10.5px;
+  border-bottom: 1px solid #f4f4f5;
+}
+.dc-lv-row.active { background: #fff6eb; color: #b86b0a; }
+.dc-lv-chk-col { width: 18px; flex-shrink: 0; text-align: center; }
+.dc-lv-col, .dc-lv-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 4px; }
+
+/* ShibaProgressBar */
+.dc-shiba-progress {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #e2e2e8;
+  border: 1px solid #d4d4dc;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.dc-pb-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: #e39123;
+  transition: width 0.15s;
+}
+.dc-pb-text {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: #27272a;
+}
+.dc-pb-text.light { color: #fff; }
+
+/* ShibaSwitch */
+.dc-shiba-switch {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #27272a;
+}
+.dc-sw-track {
+  position: relative;
+  width: 30px;
+  height: 16px;
+  border-radius: 99px;
+  background: #d4d4dc;
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+.dc-sw-track.on { background: #e39123; }
+.dc-sw-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: left 0.15s;
+}
+.dc-sw-track.on .dc-sw-knob { left: 16px; }
+.dc-sw-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ShibaFlatButton */
+.dc-shiba-btn {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e0e0e6;
+  border-radius: 3px;
+  font-weight: 500;
+  padding: 0 6px;
+}
+.is-interactive .dc-shiba-btn:hover { filter: brightness(0.95); cursor: pointer; }
+
+/* Native MSForms Controls */
+.dc-label { width: 100%; height: 100%; overflow: hidden; padding: 1px 2px; }
+.dc-button {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #8c8c8c;
+  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #b0b0b0;
+  padding: 0 6px;
+}
+.dc-button.flat { box-shadow: none; border-radius: 3px; border: 1px solid #e0e0e6; }
+
+.dc-textbox {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #8e8e8e;
+  box-shadow: inset 1px 1px 1px rgba(0, 0, 0, 0.12);
+  padding: 2px 5px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+.dc-textbox.multiline { align-items: flex-start; }
+.dc-textbox.flat { box-shadow: none; border: 1px solid #dcdce2; border-radius: 2px; }
+.dc-live-input {
+  width: 100%;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.dc-combobox {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #8e8e8e;
+  display: flex;
+  align-items: center;
+  padding-left: 5px;
+}
+.dc-combobox.flat { border-color: #dcdce2; border-radius: 2px; }
+.dc-combo-val { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dc-combo-arrow {
+  width: 18px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ececef;
+  border-left: 1px solid #d4d4d8;
+  font-size: 10px;
+}
+
+.dc-listbox {
+  width: 100%;
+  height: 100%;
+  border: 1px solid #8e8e8e;
+  display: flex;
+}
+.dc-listbox.flat { border-color: #dcdce2; }
+.dc-lb-content { flex: 1; padding: 3px 5px; overflow: hidden; }
+.dc-lb-scroll {
+  width: 14px;
+  background: #f0f0f3;
+  border-left: 1px solid #d4d4d8;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 8px;
+  color: #71717a;
+  padding: 2px 0;
+}
+
+.dc-check {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+}
+.dc-chk-box {
+  width: 13px;
+  height: 13px;
+  border: 1px solid #71717a;
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+.dc-chk-box.checked { background: #e39123; border-color: #e39123; color: #fff; }
+.dc-radio-box {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1px solid #71717a;
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.dc-radio-dot { width: 6px; height: 6px; border-radius: 50%; background: #e39123; }
+
+.dc-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border: 1px solid #c4c4cc;
+  border-radius: 2px;
+}
+.dc-frame.flat { border-color: #e0e0e6; border-radius: 4px; }
+.dc-frame-legend {
+  position: absolute;
+  top: -8px;
+  left: 8px;
+  padding: 0 4px;
+  font-size: 10.5px;
+}
+.dc-frame-inner { position: relative; width: 100%; height: 100%; }
+
+.dc-multipage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #c4c4cc;
+}
+.dc-mp-tabs {
+  display: flex;
+  background: #e8e8ec;
+  border-bottom: 1px solid #c4c4cc;
+  height: 22px;
+}
+.dc-mp-tab {
+  border: none;
+  border-right: 1px solid #d4d4d8;
+  background: transparent;
+  padding: 0 10px;
+  font-size: 10.5px;
+  color: #52525b;
+}
+.dc-mp-tab.active {
+  background: #fff;
+  color: #18181b;
+  font-weight: 600;
+}
+.dc-mp-page { position: relative; flex: 1; overflow: hidden; }
+
+.dc-spin {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #a1a1aa;
+  background: #f4f4f6;
+}
+.dc-spin.horizontal { flex-direction: row; }
+.dc-spin span { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 9px; color: #3f3f46; }
+
+.dc-scroll {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #c4c4cc;
+  background: #ececef;
+}
+.dc-scroll.horizontal { flex-direction: row; }
+.dc-scroll-arr { width: 14px; height: 14px; display: flex; align-items: center; justify-content: center; font-size: 8px; color: #52525b; }
+.dc-scroll-trk { flex: 1; display: flex; align-items: center; justify-content: center; }
+.dc-scroll-thb { width: 65%; height: 65%; background: #c4c4cc; border-radius: 2px; }
+
+.dc-image {
+  width: 100%;
+  height: 100%;
+  border: 1px dashed #a1a1aa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.5);
+}
+.dc-img-pic { max-width: 100%; max-height: 100%; object-fit: contain; }
+.dc-img-ph { font-size: 10px; color: #71717a; }
+
+/* Legacy Windows ActiveX Warning Box */
+.dc-activex {
+  width: 100%;
+  height: 100%;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(239, 68, 68, 0.12),
+    rgba(239, 68, 68, 0.12) 6px,
+    rgba(245, 158, 11, 0.14) 6px,
+    rgba(245, 158, 11, 0.14) 12px
+  );
+  border: 1.5px dashed #ef4444;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 6px;
+  overflow: hidden;
+  color: #991b1b;
+}
+.dc-ax-badge {
+  background: #ef4444;
+  color: #fff;
+  font-size: 9px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  font-weight: 600;
+}
+.dc-ax-name { font-weight: 600; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dc-ax-sub { font-size: 9.5px; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>

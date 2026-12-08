@@ -1,0 +1,143 @@
+use crate::runner::{current_platform_info, reveal_path, run_workspace_entry_in_office, PlatformInfo, RunResult};
+use shiba_vba_core::linter;
+use shiba_vba_core::model::{BuildReport, ComponentKind, DiagnosticItem, HostApp, UnpackReport, UserFormLayout};
+use shiba_vba_core::workspace;
+use shiba_vba_core::workspace::sync::WorkspaceState;
+use std::path::Path;
+
+#[tauri::command]
+pub fn get_platform_info() -> PlatformInfo {
+    current_platform_info()
+}
+
+#[tauri::command]
+pub fn load_workspace(dir: String) -> Result<WorkspaceState, String> {
+    workspace::sync::load_workspace(Path::new(&dir)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn init_new_workspace(dir: String, name: String, host: HostApp) -> Result<WorkspaceState, String> {
+    workspace::sync::init_new_workspace(Path::new(&dir), &name, host).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn unpack_package(
+    package_path: String,
+    output_dir: String,
+    auto_migrate_activex: bool,
+    extract_ribbon_images: bool,
+) -> Result<UnpackReport, String> {
+    let opts = workspace::unpack::UnpackOptions {
+        auto_migrate_activex,
+        extract_ribbon_images,
+    };
+    workspace::unpack::unpack_package_to_workspace(Path::new(&package_path), Path::new(&output_dir), &opts)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn save_workspace_code(
+    workspace_dir: String,
+    relative_path: String,
+    code: String,
+) -> Result<Vec<DiagnosticItem>, String> {
+    workspace::sync::save_workspace_code(Path::new(&workspace_dir), &relative_path, &code)
+        .map_err(|e| e.to_string())?;
+    let comp_name = Path::new(&relative_path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Module");
+    Ok(linter::lint_vba_code(comp_name, &relative_path, &code))
+}
+
+#[tauri::command]
+pub fn save_workspace_form_layout(
+    workspace_dir: String,
+    form_name: String,
+    layout: UserFormLayout,
+) -> Result<(), String> {
+    workspace::sync::save_workspace_form_layout(Path::new(&workspace_dir), &form_name, &layout)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn save_custom_ui_xml(workspace_dir: String, xml: String) -> Result<(), String> {
+    let ws = workspace::sync::load_workspace(Path::new(&workspace_dir)).map_err(|e| e.to_string())?;
+    let rel = ws
+        .manifest
+        .ribbon
+        .as_ref()
+        .map(|r| r.xml.as_str())
+        .unwrap_or("ribbon/customUI14.xml");
+    workspace::sync::save_workspace_code(Path::new(&workspace_dir), rel, &xml)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn create_workspace_component(
+    workspace_dir: String,
+    name: String,
+    kind: ComponentKind,
+    subfolder: Option<String>,
+) -> Result<String, String> {
+    workspace::sync::create_workspace_component(
+        Path::new(&workspace_dir),
+        &name,
+        kind,
+        subfolder.as_deref(),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn build_workspace(workspace_dir: String, target: Option<String>) -> Result<BuildReport, String> {
+    workspace::build::build_workspace(Path::new(&workspace_dir), target.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn migrate_all_activex(workspace_dir: String) -> Result<usize, String> {
+    workspace::sync::migrate_all_activex_in_workspace(Path::new(&workspace_dir))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn autofix_all_mac_compat(workspace_dir: String) -> Result<usize, String> {
+    workspace::sync::autofix_all_mac_compat_in_workspace(Path::new(&workspace_dir))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn lint_code_snippet(component: String, file_path: String, code: String) -> Vec<DiagnosticItem> {
+    linter::lint_vba_code(&component, &file_path, &code)
+}
+
+#[tauri::command]
+pub async fn run_in_native_office(
+    workspace_dir: String,
+    entry_kind: String,
+    target_name: String,
+    sub_name: Option<String>,
+) -> Result<RunResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        run_workspace_entry_in_office(
+            Path::new(&workspace_dir),
+            &entry_kind,
+            &target_name,
+            sub_name.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn sync_from_package(package_path: String, workspace_dir: String) -> Result<Vec<String>, String> {
+    workspace::sync::sync_from_package(Path::new(&package_path), Path::new(&workspace_dir))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn reveal_in_file_manager(path: String) -> Result<(), String> {
+    reveal_path(&path)
+}
