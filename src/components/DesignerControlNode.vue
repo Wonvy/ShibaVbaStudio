@@ -544,8 +544,8 @@ const onContainerDrop = (e: DragEvent) => {
 .dc-node.is-interactive { cursor: default; }
 .dc-node.is-hidden { opacity: 0.35; outline: 1px dashed rgba(0, 0, 0, 0.4); }
 .dc-node.is-disabled { opacity: 0.55; }
-.dc-node.is-outlined { outline: 1px dashed rgba(227, 145, 35, 0.55); }
-.dc-node.is-selected { outline: 2px solid #e39123; z-index: 20; }
+.dc-node.is-outlined { outline: 1px dashed rgba(0, 122, 204, 0.55); }
+.dc-node.is-selected { outline: 2px solid #007acc; z-index: 20; }
 .dc-node.is-drop-target { outline: 2px dashed #22c55e; background: rgba(34, 197, 94, 0.08); }
 
 .dc-tag {
@@ -556,7 +556,7 @@ const onContainerDrop = (e: DragEvent) => {
   font-size: 9.5px;
   line-height: 14px;
   border-radius: 2px;
-  background: #e39123;
+  background: #007acc;
   color: #fff;
   white-space: nowrap;
   pointer-events: none;
@@ -569,7 +569,7 @@ const onContainerDrop = (e: DragEvent) => {
   width: 7px;
   height: 7px;
   background: #fff;
-  border: 1.5px solid #e39123;
+  border: 1.5px solid #007acc;
   border-radius: 1px;
   z-index: 35;
 }

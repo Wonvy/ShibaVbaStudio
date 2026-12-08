@@ -19,19 +19,20 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
+/* VS Code 风格细方滚动条 */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 10px;
+  height: 10px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: hsl(var(--sh-foreground) / 0.14);
-  border-radius: 999px;
+  background: var(--vsc-scrollbar);
+  border-radius: 0;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--sh-foreground) / 0.28);
+  background: var(--vsc-scrollbar-hover);
 }
 
 button {
@@ -47,6 +48,13 @@ textarea {
   font-family: inherit;
   font-size: inherit;
   color: var(--text-main);
+  outline: none;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--accent) !important;
 }
 
 .ide-shell {
@@ -57,126 +65,226 @@ textarea {
   background: var(--bg-root);
 }
 
+/* ==================== VS Code Title Bar (35px) ==================== */
 .ide-topbar {
-  height: 40px;
+  height: 36px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
-  background: var(--bg-sidebar);
+  padding: 0 10px;
+  background: var(--vsc-titlebar-bg);
   border-bottom: 1px solid var(--border);
-  gap: 10px;
+  gap: 8px;
   user-select: none;
 }
 
 .brand-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  min-width: 0;
 }
 
 .brand-dot {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: linear-gradient(135deg, #f59e0b, #d97706);
+  width: 19px;
+  height: 19px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #0098ff, #0066b8);
   color: #fff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  font-size: 11px;
-  letter-spacing: -0.5px;
+  font-size: 10px;
+  letter-spacing: -0.4px;
+  flex-shrink: 0;
 }
 
 .brand-title {
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12.5px;
+  color: var(--text-main);
+  white-space: nowrap;
 }
 
 .brand-pill {
   font-size: 10.5px;
   padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--bg-active);
-  color: var(--accent);
-  border: 1px solid hsl(var(--sh-primary) / 0.35);
+  border-radius: 3px;
+  background: rgba(0, 122, 204, 0.14);
+  color: #3794ff;
+  border: 1px solid rgba(0, 122, 204, 0.35);
+  white-space: nowrap;
+}
+
+[data-theme="light"] .brand-pill {
+  color: #005fb8;
+  background: rgba(0, 122, 204, 0.1);
 }
 
 .topbar-center,
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
+/* VS Code 扁平命令栏按钮 */
 .tb-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 27px;
-  padding: 0 10px;
+  height: 24px;
+  padding: 0 8px;
   border-radius: var(--ui-radius-sm);
-  border: 1px solid var(--border);
-  background: var(--bg-surface);
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--text-main);
-  font-size: 12px;
-  transition: background 0.12s, border-color 0.12s, color 0.12s;
+  font-size: 11.5px;
+  transition: background 0.1s, border-color 0.1s, color 0.1s;
   white-space: nowrap;
 }
 
 .tb-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  border-color: hsl(var(--sh-primary) / 0.5);
+  background: var(--vsc-list-hover);
 }
 
 .tb-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
   cursor: not-allowed;
 }
 
 .tb-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
+  background: var(--vsc-btn-primary);
+  border-color: transparent;
+  color: #ffffff;
   font-weight: 500;
 }
 
 .tb-btn.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--vsc-btn-primary-hover);
 }
 
 .tb-btn.success {
-  background: hsl(var(--sh-success) / 0.16);
-  border-color: hsl(var(--sh-success) / 0.45);
-  color: var(--success);
+  background: rgba(22, 130, 93, 0.22);
+  border-color: rgba(22, 130, 93, 0.55);
+  color: #4ec9b0;
+}
+
+[data-theme="light"] .tb-btn.success {
+  background: rgba(22, 130, 93, 0.12);
+  color: #16825d;
+}
+
+.tb-btn.success:hover:not(:disabled) {
+  background: rgba(22, 130, 93, 0.35);
 }
 
 .tb-btn.warn {
-  background: hsl(var(--sh-warning) / 0.16);
-  border-color: hsl(var(--sh-warning) / 0.45);
+  background: rgba(204, 167, 0, 0.16);
+  border-color: rgba(204, 167, 0, 0.45);
   color: var(--warning);
 }
 
 .tb-btn.active {
-  background: var(--bg-active);
-  border-color: var(--accent);
-  color: var(--accent);
+  background: rgba(0, 122, 204, 0.22);
+  border-color: rgba(0, 122, 204, 0.55);
+  color: #3794ff;
+}
+
+[data-theme="light"] .tb-btn.active {
+  color: #005fb8;
 }
 
 .tb-btn.icon-only {
-  width: 27px;
+  width: 24px;
   padding: 0;
   justify-content: center;
 }
 
+/* ==================== Workbench Body + Activity Bar ==================== */
 .ide-body {
   flex: 1;
   display: flex;
   min-height: 0;
   overflow: hidden;
+}
+
+.vscode-activitybar {
+  width: 48px;
+  flex-shrink: 0;
+  background: var(--vsc-activitybar-bg);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0 6px;
+  user-select: none;
+}
+
+.vsc-act-top,
+.vsc-act-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  gap: 2px;
+}
+
+.vsc-act-btn {
+  position: relative;
+  width: 48px;
+  height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--vsc-activitybar-inactive);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.12s;
+}
+
+.vsc-act-btn:hover {
+  color: var(--vsc-activitybar-fg);
+}
+
+.vsc-act-btn.active {
+  color: var(--vsc-activitybar-fg);
+}
+
+.vsc-act-btn.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--accent);
+}
+
+.vsc-act-badge {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.vsc-act-badge.warn {
+  background: #cca700;
+  color: #1e1e1e;
 }
 
 .ide-center {
@@ -185,16 +293,18 @@ textarea {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  background: var(--vsc-editor-bg);
 }
 
+/* ==================== VS Code Editor Tab Bar (35px) ==================== */
 .editor-header {
-  height: 36px;
+  height: 35px;
   flex-shrink: 0;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
-  padding: 0 10px;
-  background: var(--bg-surface);
+  padding: 0 10px 0 0;
+  background: var(--vsc-tab-bar-bg);
   border-bottom: 1px solid var(--border);
   gap: 8px;
 }
@@ -202,49 +312,66 @@ textarea {
 .editor-crumb {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
+  padding: 0 14px;
   font-size: 12px;
+  background: var(--vsc-tab-active-bg);
+  border-top: 2px solid var(--accent);
+  border-right: 1px solid var(--border);
+  position: relative;
 }
 
 .crumb-kind {
-  font-size: 10.5px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--bg-hover);
-  color: var(--text-muted);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: rgba(0, 122, 204, 0.16);
+  color: #3794ff;
+  font-weight: 500;
+}
+
+[data-theme="light"] .crumb-kind {
+  color: #005fb8;
 }
 
 .crumb-dirty {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--text-main);
+  margin-left: 2px;
 }
 
 .seg-group {
   display: inline-flex;
-  border: 1px solid var(--border);
+  border: 1px solid var(--vsc-border-strong);
   border-radius: var(--ui-radius-sm);
   overflow: hidden;
-  background: var(--bg-root);
+  background: var(--vsc-input-bg);
+  align-self: center;
 }
 
 .seg-btn {
   border: none;
   background: transparent;
   padding: 0 9px;
-  height: 24px;
-  font-size: 11.5px;
+  height: 22px;
+  font-size: 11px;
   color: var(--text-muted);
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
+.seg-btn:hover:not(.active) {
+  color: var(--text-main);
+  background: var(--vsc-list-hover);
+}
+
 .seg-btn.active {
-  background: var(--accent);
-  color: var(--accent-fg);
+  background: var(--vsc-btn-primary);
+  color: #ffffff;
   font-weight: 500;
 }
 
@@ -268,17 +395,17 @@ textarea {
   border-left: 1px solid var(--border);
 }
 
+/* ==================== Iconic VS Code Blue Status Bar (22px) ==================== */
 .ide-statusbar {
-  height: 24px;
+  height: 22px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
-  background: var(--bg-sidebar);
-  border-top: 1px solid var(--border);
+  padding: 0 10px 0 0;
+  background: var(--vsc-statusbar-bg);
+  color: var(--vsc-statusbar-fg);
   font-size: 11px;
-  color: var(--text-muted);
   user-select: none;
 }
 
@@ -286,6 +413,32 @@ textarea {
   display: flex;
   align-items: center;
   gap: 12px;
+  height: 100%;
+}
+
+.status-remote-pill {
+  height: 100%;
+  padding: 0 10px;
+  background: var(--vsc-statusbar-remote);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0 5px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.status-item:hover {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .badge-count {
@@ -293,29 +446,34 @@ textarea {
   align-items: center;
   justify-content: center;
   min-width: 16px;
-  height: 16px;
+  height: 15px;
   padding: 0 4px;
   border-radius: 999px;
   font-size: 10px;
   font-weight: 600;
-  background: var(--bg-hover);
+  background: rgba(255, 255, 255, 0.12);
   color: var(--text-muted);
 }
 
+[data-theme="light"] .badge-count {
+  background: rgba(0, 0, 0, 0.08);
+}
+
 .badge-count.warn {
-  background: hsl(var(--sh-warning) / 0.2);
+  background: rgba(204, 167, 0, 0.24);
   color: var(--warning);
 }
 
 .badge-count.danger {
-  background: hsl(var(--sh-destructive) / 0.2);
+  background: rgba(241, 76, 76, 0.24);
   color: var(--danger);
 }
 
+/* ==================== VS Code Modal & Toast ==================== */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.56);
+  background: rgba(0, 0, 0, 0.52);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -325,10 +483,10 @@ textarea {
 .modal-card {
   width: min(760px, 92vw);
   max-height: 84vh;
-  background: var(--bg-sidebar);
-  border: 1px solid var(--border);
+  background: var(--vsc-sidebar-bg);
+  border: 1px solid var(--vsc-border-strong);
   border-radius: var(--ui-radius-lg);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -338,10 +496,11 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  padding: 10px 14px;
+  background: var(--vsc-titlebar-bg);
   border-bottom: 1px solid var(--border);
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .modal-body {
@@ -354,22 +513,23 @@ textarea {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  padding: 10px 16px;
+  padding: 10px 14px;
   border-top: 1px solid var(--border);
-  background: var(--bg-surface);
+  background: var(--vsc-titlebar-bg);
 }
 
 .toast-bar {
   position: fixed;
   right: 16px;
-  bottom: 36px;
+  bottom: 32px;
   z-index: 300;
   padding: 8px 14px;
   border-radius: var(--ui-radius);
-  background: var(--bg-surface);
-  border: 1px solid var(--accent);
+  background: var(--vsc-sidebar-bg);
+  border: 1px solid var(--vsc-border-strong);
+  border-left: 3px solid var(--accent);
   color: var(--text-main);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   font-size: 12px;
   display: flex;
   align-items: center;
@@ -377,10 +537,9 @@ textarea {
 }
 
 .toast-bar.error {
-  border-color: var(--danger);
-  color: var(--danger);
+  border-left-color: var(--danger);
 }
 
 .toast-bar.success {
-  border-color: var(--success);
+  border-left-color: var(--success);
 }

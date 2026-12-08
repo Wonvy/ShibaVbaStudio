@@ -1,68 +1,120 @@
-/* ShibaVBA Studio 设计令牌（继承自 ShibaPPT 视觉体系，支持浅色 / 深色无缝切换） */
+/* ShibaVBA Studio — VS Code Modern Dark+ / Light+ 设计令牌 */
 
 :root,
-[data-theme="light"] {
-  --sh-background: 0 0% 94.1%;
-  --sh-foreground: 240 10% 8%;
-  --sh-card: 0 0% 100%;
-  --sh-card-foreground: 240 10% 8%;
-  --sh-popover: 0 0% 98%;
-  --sh-popover-foreground: 240 10% 8%;
-  --sh-primary: 35 86% 45%;
-  --sh-primary-hover: 35 86% 39%;
-  --sh-primary-foreground: 0 0% 100%;
-  --sh-secondary: 240 4.8% 89.5%;
-  --sh-muted: 240 4.8% 91%;
-  --sh-muted-foreground: 240 3.8% 44%;
-  --sh-accent: 240 4.8% 86.5%;
-  --sh-destructive: 0 84% 56%;
-  --sh-success: 142 71% 38%;
-  --sh-warning: 38 92% 46%;
-  --sh-info: 217 91% 52%;
-  --sh-border: 240 5.9% 84%;
-  --sh-input: 240 5.9% 78%;
-  --sh-shadow: 0 0% 0% / 0.12;
+[data-theme="dark"] {
+  --sh-background: 0 0% 11.8%;          /* #1E1E1E Editor background */
+  --sh-foreground: 0 0% 80%;            /* #CCCCCC Primary foreground */
+  --sh-card: 240 1.4% 14.7%;            /* #252526 Side Bar background */
+  --sh-card-foreground: 0 0% 80%;       /* #CCCCCC */
+  --sh-popover: 0 0% 9.4%;              /* #181818 Titlebar / ActivityBar / Panel header */
+  --sh-popover-foreground: 0 0% 80%;
+  --sh-primary: 204 100% 40%;           /* #007ACC VS Code Blue */
+  --sh-primary-hover: 204 82% 45%;      /* #1177BB VS Code Button Hover */
+  --sh-primary-foreground: 0 0% 100%;   /* #FFFFFF */
+  --sh-secondary: 210 5% 24%;           /* #3A3D41 Secondary button */
+  --sh-muted: 0 0% 18%;                 /* #2D2D2D */
+  --sh-muted-foreground: 0 0% 56%;      /* #8F8F8F Muted text */
+  --sh-accent: 0 0% 16.5%;              /* #2A2D2E List hover */
+  --sh-destructive: 0 85% 62%;          /* #F14C4C Error red */
+  --sh-success: 117 44% 67%;            /* #89D185 Success green */
+  --sh-warning: 49 100% 40%;            /* #CCA700 Warning yellow */
+  --sh-info: 212 100% 61%;              /* #3794FF Info blue */
+  --sh-border: 0 0% 17.5%;              /* #2B2B2B Crisp panel border */
+  --sh-input: 0 0% 23.5%;               /* #3C3C3C Input background */
+  --sh-shadow: 0 0% 0% / 0.45;
+
+  --vsc-titlebar-bg: #181818;
+  --vsc-activitybar-bg: #181818;
+  --vsc-activitybar-fg: #D7D7D7;
+  --vsc-activitybar-inactive: #868686;
+  --vsc-sidebar-bg: #252526;
+  --vsc-editor-bg: #1E1E1E;
+  --vsc-tab-bar-bg: #181818;
+  --vsc-tab-inactive-bg: #181818;
+  --vsc-tab-active-bg: #1E1E1E;
+  --vsc-panel-bg: #181818;
+  --vsc-input-bg: #313131;
+  --vsc-input-border: #3C3C3C;
+  --vsc-list-hover: #2A2D2E;
+  --vsc-list-active: #04395E;
+  --vsc-list-active-fg: #FFFFFF;
+  --vsc-btn-primary: #0E639C;
+  --vsc-btn-primary-hover: #1177BB;
+  --vsc-btn-secondary: #3A3D41;
+  --vsc-btn-secondary-hover: #45494E;
+  --vsc-statusbar-bg: #007ACC;
+  --vsc-statusbar-fg: #FFFFFF;
+  --vsc-statusbar-remote: #16825D;
+  --vsc-border-strong: #3C3C3C;
+  --vsc-scrollbar: rgba(121, 121, 121, 0.35);
+  --vsc-scrollbar-hover: rgba(121, 121, 121, 0.6);
 }
 
-[data-theme="dark"] {
-  --sh-background: 240 6% 7%;
-  --sh-foreground: 0 0% 96%;
-  --sh-card: 240 5% 10.5%;
-  --sh-card-foreground: 0 0% 96%;
-  --sh-popover: 240 5% 13%;
-  --sh-popover-foreground: 0 0% 96%;
-  --sh-primary: 35 86% 50%;
-  --sh-primary-hover: 35 86% 44%;
+[data-theme="light"] {
+  --sh-background: 0 0% 100%;           /* #FFFFFF Editor background */
+  --sh-foreground: 0 0% 23%;            /* #3B3B3B Primary foreground */
+  --sh-card: 0 0% 95.3%;                /* #F3F3F3 Side Bar background */
+  --sh-card-foreground: 0 0% 23%;
+  --sh-popover: 0 0% 97.3%;             /* #F8F8F8 Titlebar / ActivityBar */
+  --sh-popover-foreground: 0 0% 23%;
+  --sh-primary: 204 100% 40%;           /* #007ACC VS Code Blue */
+  --sh-primary-hover: 207 100% 36%;     /* #005FB8 */
   --sh-primary-foreground: 0 0% 100%;
-  --sh-secondary: 240 4% 16%;
-  --sh-muted: 240 4% 14%;
-  --sh-muted-foreground: 240 5% 63%;
-  --sh-accent: 240 4% 20%;
-  --sh-destructive: 0 74% 55%;
-  --sh-success: 142 69% 46%;
-  --sh-warning: 38 92% 55%;
-  --sh-info: 213 94% 64%;
-  --sh-border: 240 4% 20%;
-  --sh-input: 240 4% 26%;
-  --sh-shadow: 0 0% 0% / 0.42;
+  --sh-secondary: 0 0% 90%;
+  --sh-muted: 0 0% 93%;
+  --sh-muted-foreground: 0 0% 44%;      /* #717171 */
+  --sh-accent: 0 0% 91%;                /* #E8E8E8 */
+  --sh-destructive: 0 78% 48%;          /* #E51400 */
+  --sh-success: 142 71% 32%;            /* #16825D */
+  --sh-warning: 38 92% 42%;             /* #BF8803 */
+  --sh-info: 210 100% 44%;              /* #007ACC */
+  --sh-border: 0 0% 89.8%;              /* #E5E5E5 */
+  --sh-input: 0 0% 81%;                 /* #CECECE */
+  --sh-shadow: 0 0% 0% / 0.14;
+
+  --vsc-titlebar-bg: #F8F8F8;
+  --vsc-activitybar-bg: #F8F8F8;
+  --vsc-activitybar-fg: #1F1F1F;
+  --vsc-activitybar-inactive: #616161;
+  --vsc-sidebar-bg: #F3F3F3;
+  --vsc-editor-bg: #FFFFFF;
+  --vsc-tab-bar-bg: #F8F8F8;
+  --vsc-tab-inactive-bg: #F8F8F8;
+  --vsc-tab-active-bg: #FFFFFF;
+  --vsc-panel-bg: #F8F8F8;
+  --vsc-input-bg: #FFFFFF;
+  --vsc-input-border: #CECECE;
+  --vsc-list-hover: #E8E8E8;
+  --vsc-list-active: #0060C0;
+  --vsc-list-active-fg: #FFFFFF;
+  --vsc-btn-primary: #007ACC;
+  --vsc-btn-primary-hover: #005FB8;
+  --vsc-btn-secondary: #E8E8E8;
+  --vsc-btn-secondary-hover: #DCDCDC;
+  --vsc-statusbar-bg: #007ACC;
+  --vsc-statusbar-fg: #FFFFFF;
+  --vsc-statusbar-remote: #16825D;
+  --vsc-border-strong: #CECECE;
+  --vsc-scrollbar: rgba(100, 100, 100, 0.3);
+  --vsc-scrollbar-hover: rgba(100, 100, 100, 0.55);
 }
 
 :root {
-  --ui-radius-sm: 4px;
-  --ui-radius: 6px;
-  --ui-radius-lg: 8px;
+  --ui-radius-sm: 3px;
+  --ui-radius: 4px;
+  --ui-radius-lg: 6px;
   --ui-font-xs: 11px;
   --ui-font-sm: 11.5px;
   --ui-font-md: 12.5px;
-  --ui-font-lg: 13.5px;
-  --ui-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
-  --ui-font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Consolas, monospace;
+  --ui-font-lg: 13px;
+  --ui-font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --ui-font-mono: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, Menlo, monospace;
 
-  --bg-root: hsl(var(--sh-background));
-  --bg-sidebar: hsl(var(--sh-card));
-  --bg-surface: hsl(var(--sh-popover));
-  --bg-hover: hsl(var(--sh-accent));
-  --bg-active: hsl(var(--sh-primary) / 0.15);
+  --bg-root: var(--vsc-editor-bg);
+  --bg-sidebar: var(--vsc-sidebar-bg);
+  --bg-surface: var(--vsc-panel-bg);
+  --bg-hover: var(--vsc-list-hover);
+  --bg-active: var(--vsc-list-active);
   --border: hsl(var(--sh-border));
   --text-main: hsl(var(--sh-foreground));
   --text-muted: hsl(var(--sh-muted-foreground));

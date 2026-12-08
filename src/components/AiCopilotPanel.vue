@@ -210,7 +210,7 @@ async function send() {
   background: var(--bg-surface);
   border: 1px solid var(--border);
 }
-.ai-msg.user { background: var(--bg-active); border-color: hsl(var(--sh-primary) / 0.35); }
+.ai-msg.user { background: var(--bg-active); color: var(--vsc-list-active-fg); border-color: hsl(var(--sh-primary) / 0.5); }
 .ai-role { font-size: 10.5px; font-weight: 600; color: var(--accent); margin-bottom: 4px; }
 .ai-content {
   margin: 0;

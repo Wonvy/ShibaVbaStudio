@@ -55,9 +55,68 @@
       </div>
     </header>
 
-    <!-- 主体：左侧工程树 + 中央编辑/窗体设计器 + 右侧 AI 助手 -->
+    <!-- 主体：VS Code Activity Bar + 左侧工程树 + 中央编辑/窗体设计器 + 右侧 AI 助手 -->
     <div class="ide-body">
+      <nav class="vscode-activitybar" aria-label="Activity Bar">
+        <div class="vsc-act-top">
+          <button
+            class="vsc-act-btn"
+            :class="{ active: showSidebar }"
+            title="资源管理器 (Explorer)"
+            @click="showSidebar = !showSidebar"
+          >
+            <Files :size="20" :stroke-width="1.6" />
+          </button>
+          <button
+            class="vsc-act-btn"
+            :class="{ active: isFormActive && formViewMode !== 'code' }"
+            title="可视化窗体设计器 (Form Designer)"
+            @click="focusFormDesigner"
+          >
+            <LayoutGrid :size="20" :stroke-width="1.6" />
+          </button>
+          <button
+            class="vsc-act-btn"
+            :class="{ active: showActiveXModal }"
+            title="ActiveX 跨平台重绘体检"
+            @click="showActiveXModal = true"
+          >
+            <ShieldAlert :size="20" :stroke-width="1.6" />
+            <span v-if="workspace.activexFindings.length > 0" class="vsc-act-badge warn">
+              {{ workspace.activexFindings.length }}
+            </span>
+          </button>
+          <button
+            class="vsc-act-btn"
+            title="离线编译 .pptm / .ppam (F7)"
+            @click="handleBuild"
+          >
+            <Hammer :size="20" :stroke-width="1.6" />
+          </button>
+          <button
+            class="vsc-act-btn"
+            :class="{ active: showAi }"
+            title="AI 跨平台 VBA 助手"
+            @click="showAi = !showAi"
+          >
+            <Wand2 :size="20" :stroke-width="1.6" />
+          </button>
+        </div>
+
+        <div class="vsc-act-bottom">
+          <button
+            class="vsc-act-btn"
+            :title="theme === 'dark' ? '切换为 VS Code Light Modern' : '切换为 VS Code Dark Modern'"
+            @click="toggleTheme"
+          >
+            <Sun v-if="theme === 'dark'" :size="19" :stroke-width="1.6" />
+            <Moon v-else :size="19" :stroke-width="1.6" />
+          </button>
+        </div>
+      </nav>
+
       <SidebarExplorer
+        v-show="showSidebar"
         :workspace="workspace"
         :active-key="activeKey"
         @select-component="selectComponent"
@@ -146,16 +205,24 @@
       />
     </div>
 
-    <!-- 底部状态栏 -->
+    <!-- 底部 VS Code 状态栏 -->
     <footer class="ide-statusbar">
       <div class="status-group">
-        <span>平台: {{ platformInfo.os.toUpperCase() }} ({{ platformInfo.arch }})</span>
-        <span>源码编码: UTF-8 (Git) → 编译目标: CP{{ workspace.manifest.targetCodePage }}</span>
-        <span>引用: {{ workspace.manifest.references.join(', ') }}</span>
+        <span class="status-remote-pill">
+          <span>{{ platformInfo.os.toUpperCase() }}</span>
+          <span style="opacity: 0.85">{{ platformInfo.arch }}</span>
+        </span>
+        <span class="status-item" @click="showActiveXModal = true" style="cursor: pointer" title="查看 ActiveX 跨平台迁移项">
+          ActiveX: {{ workspace.activexFindings.length }}
+        </span>
+        <span class="status-item">Mac 诊断: {{ workspace.diagnostics.length }}</span>
+        <span class="status-item">引用: {{ workspace.manifest.references.join(', ') }}</span>
       </div>
       <div class="status-group">
-        <span>Ln {{ cursorPos.line }}, Col {{ cursorPos.col }}</span>
-        <span>{{ platformInfo.runnerDescription }}</span>
+        <span class="status-item">Ln {{ cursorPos.line }}, Col {{ cursorPos.col }}</span>
+        <span class="status-item">UTF-8 → CP{{ workspace.manifest.targetCodePage }}</span>
+        <span class="status-item">{{ editorLanguage.toUpperCase() }}</span>
+        <span class="status-item">{{ platformInfo.runnerDescription }}</span>
       </div>
     </footer>
 
@@ -275,8 +342,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
+  Files,
   FolderOpen,
   Hammer,
+  LayoutGrid,
   Moon,
   PackageOpen,
   Play,
@@ -332,6 +401,15 @@ const isRunning = ref(false)
 const isMigrating = ref(false)
 const showActiveXModal = ref(false)
 const showAi = ref(false)
+const showSidebar = ref(true)
+
+function focusFormDesigner() {
+  if (!isFormActive.value) {
+    const firstForm = workspace.value.components.find((c) => c.kind === 'form')
+    if (firstForm) selectComponent(firstForm)
+  }
+  formViewMode.value = formViewMode.value === 'design' ? 'split' : 'design'
+}
 
 const logs = ref<LogEntry[]>([])
 const lastBuild = ref<BuildReport | null>(null)

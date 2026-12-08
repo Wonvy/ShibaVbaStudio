@@ -854,7 +854,7 @@ function onKeydown(e: KeyboardEvent) {
   width: 12px;
   height: 12px;
   cursor: nwse-resize;
-  background: linear-gradient(135deg, transparent 50%, #e39123 50%);
+  background: linear-gradient(135deg, transparent 50%, #007acc 50%);
   z-index: 45;
 }
 </style>

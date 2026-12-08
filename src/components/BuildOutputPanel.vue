@@ -145,20 +145,27 @@ function selectTab(next: 'logs' | 'diagnostics' | 'artifacts') {
 }
 .ctab {
   border: none;
+  border-bottom: 1px solid transparent;
   background: transparent;
-  height: 24px;
+  height: 28px;
   padding: 0 8px;
-  border-radius: 4px;
+  border-radius: 0;
   color: var(--text-muted);
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.ctab:hover {
+  color: var(--text-main);
 }
 .ctab.active {
-  background: var(--bg-active);
-  color: var(--accent);
-  font-weight: 500;
+  background: transparent;
+  border-bottom-color: var(--accent);
+  color: var(--text-main);
+  font-weight: 600;
 }
 .console-body {
   flex: 1;

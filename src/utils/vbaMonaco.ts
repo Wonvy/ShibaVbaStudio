@@ -116,20 +116,22 @@ export function registerVbaLanguage() {
     inherit: true,
     rules: [
       { token: 'keyword', foreground: '569CD6' },
-      { token: 'keyword.directive', foreground: 'E39123', fontStyle: 'bold' },
+      { token: 'keyword.directive', foreground: 'C586C0', fontStyle: 'bold' },
       { token: 'type', foreground: '4EC9B0' },
       { token: 'predefined', foreground: 'DCDCAA' },
       { token: 'string', foreground: 'CE9178' },
       { token: 'comment', foreground: '6A9955' },
       { token: 'number', foreground: 'B5CEA8' },
-      { token: 'number.hex', foreground: 'E39123' },
+      { token: 'number.hex', foreground: 'B5CEA8' },
     ],
     colors: {
-      'editor.background': '#111114',
-      'editorGutter.background': '#16161A',
-      'editor.lineHighlightBackground': '#1E1E24',
-      'editorCursor.foreground': '#E39123',
-      'editor.selectionBackground': '#E3912338',
+      'editor.background': '#1E1E1E',
+      'editorGutter.background': '#1E1E1E',
+      'editor.lineHighlightBackground': '#282828',
+      'editorCursor.foreground': '#AEAFAD',
+      'editor.selectionBackground': '#264F78',
+      'editorLineNumber.foreground': '#858585',
+      'editorLineNumber.activeForeground': '#C6C6C6',
     },
   })
 
@@ -138,7 +140,7 @@ export function registerVbaLanguage() {
     inherit: true,
     rules: [
       { token: 'keyword', foreground: '0000FF' },
-      { token: 'keyword.directive', foreground: 'C26D08', fontStyle: 'bold' },
+      { token: 'keyword.directive', foreground: 'AF00DB', fontStyle: 'bold' },
       { token: 'type', foreground: '267F99' },
       { token: 'predefined', foreground: '795E26' },
       { token: 'string', foreground: 'A31515' },
@@ -146,11 +148,11 @@ export function registerVbaLanguage() {
       { token: 'number', foreground: '098658' },
     ],
     colors: {
-      'editor.background': '#F7F7F9',
+      'editor.background': '#FFFFFF',
       'editorGutter.background': '#FFFFFF',
-      'editor.lineHighlightBackground': '#ECECF0',
-      'editorCursor.foreground': '#E39123',
-      'editor.selectionBackground': '#E3912330',
+      'editor.lineHighlightBackground': '#F3F3F3',
+      'editorCursor.foreground': '#000000',
+      'editor.selectionBackground': '#ADD6FF',
     },
   })
 }
