@@ -160,9 +160,9 @@ async function send() {
 
 <style scoped>
 .ai-panel {
-  width: 310px;
+  width: 100%;
+  height: 100%;
   flex-shrink: 0;
-  border-left: 1px solid var(--border);
   background: var(--bg-sidebar);
   display: flex;
   flex-direction: column;

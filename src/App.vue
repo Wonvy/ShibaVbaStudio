@@ -115,18 +115,27 @@
         </div>
       </nav>
 
-      <SidebarExplorer
+      <div v-show="showSidebar" class="sidebar-wrap" :style="{ width: `${sidebarWidth}px` }">
+        <SidebarExplorer
+          :workspace="workspace"
+          :active-key="activeKey"
+          @select-component="selectComponent"
+          @select-special="selectSpecial"
+          @create-component="openCreateModal"
+          @open-workspace="handleOpenWorkspace"
+          @init-workspace="openInitModal"
+          @unpack-package="openUnpackModal"
+          @open-activex-doctor="showActiveXModal = true"
+        />
+      </div>
+
+      <div
         v-show="showSidebar"
-        :workspace="workspace"
-        :active-key="activeKey"
-        @select-component="selectComponent"
-        @select-special="selectSpecial"
-        @create-component="openCreateModal"
-        @open-workspace="handleOpenWorkspace"
-        @init-workspace="openInitModal"
-        @unpack-package="openUnpackModal"
-        @open-activex-doctor="showActiveXModal = true"
-      />
+        class="vsc-splitter-v"
+        :class="{ dragging: activeSplit === 'sidebar' }"
+        title="拖动调整左侧工程树宽度"
+        @pointerdown="startSidebarResize"
+      ></div>
 
       <main class="ide-center">
         <!-- 文件面包屑 & 窗体视图切换条 -->
@@ -157,8 +166,12 @@
         </div>
 
         <!-- 编辑区 & 窗体设计器舞台 -->
-        <div class="stage-container">
-          <div v-show="!isFormActive || formViewMode !== 'design'" class="stage-pane">
+        <div ref="stageRef" class="stage-container">
+          <div
+            v-show="!isFormActive || formViewMode !== 'design'"
+            class="stage-pane"
+            :style="isFormActive && formViewMode === 'split' ? { flex: 'none', width: `${splitRatio * 100}%` } : undefined"
+          >
             <MonacoVbaEditor
               ref="monacoRef"
               v-model="editorText"
@@ -170,7 +183,15 @@
             />
           </div>
 
-          <div v-if="isFormActive && formViewMode !== 'code' && activeFormLayout" class="stage-pane" style="flex: 1.35">
+          <div
+            v-if="isFormActive && formViewMode === 'split' && activeFormLayout"
+            class="vsc-splitter-v"
+            :class="{ dragging: activeSplit === 'split' }"
+            title="拖动调整代码编辑器与窗体设计器比例"
+            @pointerdown="startSplitResize"
+          ></div>
+
+          <div v-if="isFormActive && formViewMode !== 'code' && activeFormLayout" class="stage-pane">
             <FormDesigner
               :layout="activeFormLayout"
               :code="editorText"
@@ -182,11 +203,22 @@
           </div>
         </div>
 
+        <div
+          v-show="!consoleCollapsed"
+          class="vsc-splitter-h"
+          :class="{ dragging: activeSplit === 'console' }"
+          title="拖动调整底部控制台高度"
+          @pointerdown="startConsoleResize"
+        ></div>
+
         <!-- 底部构建与 Mac 体检控制台 -->
         <BuildOutputPanel
           :logs="logs"
           :diagnostics="workspace.diagnostics"
           :last-build="lastBuild"
+          :height="consoleHeight"
+          :collapsed="consoleCollapsed"
+          @update:collapsed="(v) => (consoleCollapsed = v)"
           @jump-diagnostic="onJumpDiagnostic"
           @autofix-mac="handleAutofixMac"
           @clear-logs="logs = []"
@@ -194,15 +226,24 @@
         />
       </main>
 
-      <AiCopilotPanel
+      <div
         v-if="showAi"
-        :active-name="activeTitle"
-        :active-code="editorText"
-        :is-form="isFormActive"
-        @close="showAi = false"
-        @apply-code="onApplyAiCode"
-        @apply-form="onApplyAiForm"
-      />
+        class="vsc-splitter-v"
+        :class="{ dragging: activeSplit === 'ai' }"
+        title="拖动调整 AI 助手面板宽度"
+        @pointerdown="startAiResize"
+      ></div>
+
+      <div v-if="showAi" class="ai-wrap" :style="{ width: `${aiWidth}px` }">
+        <AiCopilotPanel
+          :active-name="activeTitle"
+          :active-code="editorText"
+          :is-form="isFormActive"
+          @close="showAi = false"
+          @apply-code="onApplyAiCode"
+          @apply-form="onApplyAiForm"
+        />
+      </div>
     </div>
 
     <!-- 底部 VS Code 状态栏 -->
@@ -402,6 +443,92 @@ const isMigrating = ref(false)
 const showActiveXModal = ref(false)
 const showAi = ref(false)
 const showSidebar = ref(true)
+const stageRef = ref<HTMLElement | null>(null)
+
+// 可拖拽面板尺寸（持久化到 localStorage）
+const sidebarWidth = ref<number>(Number(localStorage.getItem('shiba_sidebar_w')) || 248)
+const splitRatio = ref<number>(Number(localStorage.getItem('shiba_split_ratio')) || 0.42)
+const consoleHeight = ref<number>(Number(localStorage.getItem('shiba_console_h')) || 175)
+const consoleCollapsed = ref(false)
+const aiWidth = ref<number>(Number(localStorage.getItem('shiba_ai_w')) || 310)
+const activeSplit = ref<'sidebar' | 'split' | 'console' | 'ai' | null>(null)
+
+function bindDrag(
+  kind: 'sidebar' | 'split' | 'console' | 'ai',
+  axis: 'col' | 'row',
+  onMove: (ev: PointerEvent) => void,
+  onDone: () => void
+) {
+  activeSplit.value = kind
+  const cls = axis === 'col' ? 'is-resizing-col' : 'is-resizing-row'
+  document.body.classList.add(cls)
+  const handleUp = () => {
+    activeSplit.value = null
+    document.body.classList.remove(cls)
+    onDone()
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', handleUp)
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', handleUp)
+}
+
+function startSidebarResize(e: PointerEvent) {
+  e.preventDefault()
+  const startX = e.clientX
+  const startW = sidebarWidth.value
+  bindDrag(
+    'sidebar',
+    'col',
+    (ev) => {
+      sidebarWidth.value = Math.max(170, Math.min(480, Math.round(startW + (ev.clientX - startX))))
+    },
+    () => localStorage.setItem('shiba_sidebar_w', String(sidebarWidth.value))
+  )
+}
+
+function startSplitResize(e: PointerEvent) {
+  e.preventDefault()
+  const rect = stageRef.value?.getBoundingClientRect()
+  if (!rect || rect.width <= 0) return
+  bindDrag(
+    'split',
+    'col',
+    (ev) => {
+      const ratio = (ev.clientX - rect.left) / rect.width
+      splitRatio.value = Math.max(0.2, Math.min(0.78, Number(ratio.toFixed(4))))
+    },
+    () => localStorage.setItem('shiba_split_ratio', String(splitRatio.value))
+  )
+}
+
+function startConsoleResize(e: PointerEvent) {
+  e.preventDefault()
+  const startY = e.clientY
+  const startH = consoleHeight.value
+  bindDrag(
+    'console',
+    'row',
+    (ev) => {
+      consoleHeight.value = Math.max(85, Math.min(540, Math.round(startH - (ev.clientY - startY))))
+    },
+    () => localStorage.setItem('shiba_console_h', String(consoleHeight.value))
+  )
+}
+
+function startAiResize(e: PointerEvent) {
+  e.preventDefault()
+  const startX = e.clientX
+  const startW = aiWidth.value
+  bindDrag(
+    'ai',
+    'col',
+    (ev) => {
+      aiWidth.value = Math.max(240, Math.min(560, Math.round(startW - (ev.clientX - startX))))
+    },
+    () => localStorage.setItem('shiba_ai_w', String(aiWidth.value))
+  )
+}
 
 function focusFormDesigner() {
   if (!isFormActive.value) {
@@ -911,6 +1038,12 @@ watch(
 </script>
 
 <style scoped>
+.sidebar-wrap,
+.ai-wrap {
+  flex-shrink: 0;
+  min-height: 0;
+  display: flex;
+}
 .sub-picker {
   height: 24px;
   border-radius: 4px;

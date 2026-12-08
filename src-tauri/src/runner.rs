@@ -78,7 +78,10 @@ pub fn run_workspace_entry_in_office(
 
     #[cfg(target_os = "windows")]
     {
-        let out = run_on_windows_com(&stage_path, &result_log_path);
+        let code_page = load_workspace(workspace_dir)
+            .map(|w| w.manifest.target_code_page)
+            .unwrap_or(936);
+        let out = run_on_windows_com(&stage_path, &result_log_path, entry_kind == "form", code_page);
         let _ = std::fs::remove_file(&stage_path);
         let _ = std::fs::remove_file(&result_log_path);
         return match out {
@@ -208,7 +211,26 @@ End Sub
             need_compat = true;
         }
         let mut code = c.code.clone();
+        let mut form_assets = HashMap::new();
         if c.kind == ComponentKind::Form {
+            let assets_dir = workspace_dir
+                .join("src")
+                .join("forms")
+                .join(&c.name)
+                .join("assets");
+            if assets_dir.exists() {
+                if let Ok(rd) = std::fs::read_dir(&assets_dir) {
+                    for entry in rd.filter_map(|e| e.ok()) {
+                        if entry.path().is_file() {
+                            if let Some(fname) = entry.file_name().to_str() {
+                                if let Ok(bytes) = std::fs::read(entry.path()) {
+                                    form_assets.insert(fname.to_string(), bytes);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if let Some(ref l) = c.form_layout {
                 let u = shiba_vba_core::widgets::analyze_form_widgets(l, &ws.manifest.shiba_runtime);
                 need_ui |= u.need_ui;
@@ -225,7 +247,7 @@ End Sub
             code,
             attribute_header: None,
             form_layout: c.form_layout.clone(),
-            form_assets: HashMap::new(),
+            form_assets,
         });
     }
 
@@ -272,18 +294,25 @@ End Sub
     )
     .map_err(|e| e.to_string())?;
 
-    // Minimal customUI14.xml with onLoad hook so macOS PowerPoint auto-invokes ShibaIde_OnRibbonLoad!
-    let stage_ribbon = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    // Inject customUI14.xml onLoad hook ONLY on macOS (where COM does not exist).
+    // On Windows, COM invokes `mod_ShibaIdeRun.ShibaIde_RunEntry` directly, avoiding double-firing!
+    let stage_ribbon: Option<&str> = if cfg!(target_os = "macos") {
+        Some(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui" onLoad="ShibaIde_OnRibbonLoad">
   <ribbon startFromScratch="false"/>
-</customUI>"#;
+</customUI>"#,
+        )
+    } else {
+        None
+    };
 
     ooxml::write_compiled_package(
         &stage_path,
         ws.manifest.host,
         false,
         &vba_bytes,
-        Some(stage_ribbon),
+        stage_ribbon,
         &BTreeMap::new(),
         None,
     )
@@ -293,10 +322,21 @@ End Sub
 }
 
 #[cfg(target_os = "windows")]
-fn run_on_windows_com(stage_path: &Path, log_path: &Path) -> Result<String, String> {
+fn run_on_windows_com(
+    stage_path: &Path,
+    log_path: &Path,
+    is_form: bool,
+    code_page: u16,
+) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
     let stage_str = stage_path.to_string_lossy().replace('\'', "''");
+    let want_visible = if is_form { "$true" } else { "$false" };
     let script = format!(
         r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'Stop'
 $created = $false
 try {{
@@ -306,11 +346,26 @@ try {{
     $created = $true
 }}
 $prevAlerts = $ppt.DisplayAlerts
+$prevSec = $null
+try {{ $prevSec = $ppt.AutomationSecurity; $ppt.AutomationSecurity = 1 }} catch {{}}
 $ppt.DisplayAlerts = 1
 $pres = $null
 try {{
-    $pres = $ppt.Presentations.Open('{stage}', 0, 0, 0)
-    $ppt.Run("'$($pres.Name)'!mod_ShibaIdeRun.ShibaIde_RunEntry")
+    $hadOpenPres = ($ppt.Presentations.Count -gt 0)
+    $openWithWindow = if (-not $hadOpenPres -and {want_visible}) {{ -1 }} else {{ 0 }}
+    if ({want_visible}) {{
+        try {{ $ppt.Visible = -1 }} catch {{}}
+    }}
+    $pres = $ppt.Presentations.Open('{stage}', 0, 0, $openWithWindow)
+    $macroName = "$($pres.Name)!mod_ShibaIdeRun.ShibaIde_RunEntry"
+    $emptyArgs = [object[]]@()
+    $null = $ppt.GetType().InvokeMember(
+        'Run',
+        [System.Reflection.BindingFlags]::InvokeMethod,
+        $null,
+        $ppt,
+        [object[]]@($macroName, $emptyArgs)
+    )
     Write-Output "Run completed."
 }} finally {{
     if ($pres -ne $null) {{
@@ -318,27 +373,45 @@ try {{
         try {{ $pres.Close() }} catch {{}}
     }}
     try {{ $ppt.DisplayAlerts = $prevAlerts }} catch {{}}
+    if ($prevSec -ne $null) {{ try {{ $ppt.AutomationSecurity = $prevSec }} catch {{}} }}
     if ($created) {{ try {{ $ppt.Quit() }} catch {{}} }}
 }}
 "#,
-        stage = stage_str
+        stage = stage_str,
+        want_visible = want_visible
     );
 
     let output = Command::new("powershell")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| format!("无法启动 PowerShell COM 桥接: {}", e))?;
 
     let mut combined = String::from_utf8_lossy(&output.stdout).to_string();
+    let mut vba_err: Option<String> = None;
     if log_path.exists() {
-        if let Ok(log_txt) = std::fs::read_to_string(log_path) {
-            combined.push_str("\n[VBA Result] ");
-            combined.push_str(log_txt.trim());
+        if let Ok(raw) = std::fs::read(log_path) {
+            let log_txt = shiba_vba_core::ovba::dir_stream::decode_mbcs(&raw, code_page);
+            let trimmed = log_txt.trim();
+            if !trimmed.is_empty() {
+                combined.push_str("\n[VBA Result] ");
+                combined.push_str(trimmed);
+                if trimmed.starts_with("ERR ") {
+                    vba_err = Some(trimmed.to_string());
+                }
+            }
         }
     }
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-        return Err(if stderr.trim().is_empty() { combined } else { stderr });
+        return Err(if stderr.trim().is_empty() {
+            combined.trim().to_string()
+        } else {
+            stderr.trim().to_string()
+        });
+    }
+    if let Some(err_msg) = vba_err {
+        return Err(err_msg);
     }
     Ok(combined.trim().to_string())
 }

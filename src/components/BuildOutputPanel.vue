@@ -1,5 +1,9 @@
 <template>
-  <section class="console-root" :class="{ collapsed }">
+  <section
+    class="console-root"
+    :class="{ collapsed: isCollapsed }"
+    :style="!isCollapsed ? { height: `${height || 175}px` } : undefined"
+  >
     <div class="console-bar">
       <div class="console-tabs">
         <button class="ctab" :class="{ active: tab === 'logs' }" @click="selectTab('logs')">
@@ -30,14 +34,14 @@
         <button class="tb-btn icon-only" title="清空日志" @click="emit('clear-logs')">
           <Trash2 :size="12" />
         </button>
-        <button class="tb-btn icon-only" :title="collapsed ? '展开控制台' : '折叠控制台'" @click="collapsed = !collapsed">
-          <ChevronUp v-if="collapsed" :size="13" />
+        <button class="tb-btn icon-only" :title="isCollapsed ? '展开控制台' : '折叠控制台'" @click="toggleCollapsed">
+          <ChevronUp v-if="isCollapsed" :size="13" />
           <ChevronDown v-else :size="13" />
         </button>
       </div>
     </div>
 
-    <div v-show="!collapsed" class="console-body">
+    <div v-show="!isCollapsed" class="console-body">
       <!-- 输出日志 -->
       <div v-if="tab === 'logs'" class="log-list">
         <div v-for="(entry, idx) in logs" :key="idx" class="log-line" :class="entry.level">
@@ -84,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { AlertTriangle, ChevronDown, ChevronUp, Package, Sparkles, Terminal, Trash2 } from 'lucide-vue-next'
 import type { BuildReport, DiagnosticItem } from '../types/ide'
 
@@ -94,10 +98,12 @@ export interface LogEntry {
   text: string
 }
 
-defineProps<{
+const props = defineProps<{
   logs: LogEntry[]
   diagnostics: DiagnosticItem[]
   lastBuild: BuildReport | null
+  height?: number
+  collapsed?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -105,28 +111,38 @@ const emit = defineEmits<{
   (e: 'autofix-mac'): void
   (e: 'clear-logs'): void
   (e: 'reveal-path', path: string): void
+  (e: 'update:collapsed', val: boolean): void
 }>()
 
 const tab = ref<'logs' | 'diagnostics' | 'artifacts'>('logs')
-const collapsed = ref(false)
+const localCollapsed = ref(false)
+const isCollapsed = computed(() => (props.collapsed !== undefined ? props.collapsed : localCollapsed.value))
+
+function setCollapsed(v: boolean) {
+  localCollapsed.value = v
+  emit('update:collapsed', v)
+}
+
+function toggleCollapsed() {
+  setCollapsed(!isCollapsed.value)
+}
 
 function selectTab(next: 'logs' | 'diagnostics' | 'artifacts') {
   tab.value = next
-  collapsed.value = false
+  setCollapsed(false)
 }
 </script>
 
 <style scoped>
 .console-root {
-  height: 175px;
   flex-shrink: 0;
-  border-top: 1px solid var(--border);
   background: var(--bg-sidebar);
   display: flex;
   flex-direction: column;
 }
 .console-root.collapsed {
   height: 32px;
+  border-top: 1px solid var(--border);
 }
 .console-bar {
   height: 32px;

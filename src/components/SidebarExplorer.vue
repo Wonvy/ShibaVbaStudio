@@ -31,10 +31,12 @@
       <div class="sb-group">
         <div class="sb-group-head" @click="toggle('forms')">
           <span class="sb-group-left">
-            <ChevronDown v-if="!collapsed.forms" :size="12" />
-            <ChevronRight v-else :size="12" />
-            <AppWindow :size="12" class="accent-ic" />
-            <span>用户窗体 (.form.json + .vba)</span>
+            <span class="sb-chev">
+              <ChevronDown v-if="!collapsed.forms" :size="13" />
+              <ChevronRight v-else :size="13" />
+            </span>
+            <AppWindow :size="13" class="grp-ic accent-ic" />
+            <span class="sb-group-title">用户窗体 (.form.json + .vba)</span>
           </span>
           <span class="sb-group-right">
             <span class="badge-count">{{ forms.length }}</span>
@@ -49,7 +51,7 @@
             :class="{ active: activeKey === `comp:${comp.name}` }"
             @click="emit('select-component', comp)"
           >
-            <AppWindow :size="12" class="item-ic" />
+            <AppWindow :size="13" class="item-ic" />
             <span class="item-name">{{ comp.name }}</span>
             <span v-if="formActiveXCount(comp.name) > 0" class="badge-count danger" title="含 Windows ActiveX 控件">
               AX {{ formActiveXCount(comp.name) }}
@@ -63,10 +65,12 @@
       <div class="sb-group">
         <div class="sb-group-head" @click="toggle('modules')">
           <span class="sb-group-left">
-            <ChevronDown v-if="!collapsed.modules" :size="12" />
-            <ChevronRight v-else :size="12" />
-            <FileCode2 :size="12" />
-            <span>标准模块 (.bas)</span>
+            <span class="sb-chev">
+              <ChevronDown v-if="!collapsed.modules" :size="13" />
+              <ChevronRight v-else :size="13" />
+            </span>
+            <FileCode2 :size="13" class="grp-ic" />
+            <span class="sb-group-title">标准模块 (.bas)</span>
           </span>
           <span class="sb-group-right">
             <span class="badge-count">{{ modules.length }}</span>
@@ -81,7 +85,7 @@
             :class="{ active: activeKey === `comp:${comp.name}` }"
             @click="emit('select-component', comp)"
           >
-            <FileCode2 :size="12" class="item-ic" />
+            <FileCode2 :size="13" class="item-ic" />
             <span class="item-name">{{ comp.name }}</span>
             <span v-if="compDiagCount(comp.name) > 0" class="badge-count warn">{{ compDiagCount(comp.name) }}</span>
           </button>
@@ -92,10 +96,12 @@
       <div class="sb-group">
         <div class="sb-group-head" @click="toggle('classes')">
           <span class="sb-group-left">
-            <ChevronDown v-if="!collapsed.classes" :size="12" />
-            <ChevronRight v-else :size="12" />
-            <Box :size="12" />
-            <span>类模块 (.cls)</span>
+            <span class="sb-chev">
+              <ChevronDown v-if="!collapsed.classes" :size="13" />
+              <ChevronRight v-else :size="13" />
+            </span>
+            <Box :size="13" class="grp-ic" />
+            <span class="sb-group-title">类模块 (.cls)</span>
           </span>
           <span class="sb-group-right">
             <span class="badge-count">{{ classes.length }}</span>
@@ -110,7 +116,7 @@
             :class="{ active: activeKey === `comp:${comp.name}` }"
             @click="emit('select-component', comp)"
           >
-            <Box :size="12" class="item-ic" />
+            <Box :size="13" class="item-ic" />
             <span class="item-name">{{ comp.name }}</span>
           </button>
         </div>
@@ -120,10 +126,12 @@
       <div class="sb-group">
         <div class="sb-group-head" @click="toggle('meta')">
           <span class="sb-group-left">
-            <ChevronDown v-if="!collapsed.meta" :size="12" />
-            <ChevronRight v-else :size="12" />
-            <Settings2 :size="12" />
-            <span>工程与功能区</span>
+            <span class="sb-chev">
+              <ChevronDown v-if="!collapsed.meta" :size="13" />
+              <ChevronRight v-else :size="13" />
+            </span>
+            <Settings2 :size="13" class="grp-ic" />
+            <span class="sb-group-title">工程与功能区</span>
           </span>
         </div>
         <div v-show="!collapsed.meta" class="sb-items">
@@ -132,7 +140,7 @@
             :class="{ active: activeKey === 'meta:manifest' }"
             @click="emit('select-special', 'manifest')"
           >
-            <FileJson :size="12" class="item-ic" />
+            <FileJson :size="13" class="item-ic" />
             <span class="item-name">shiba.project.json</span>
           </button>
           <button
@@ -141,7 +149,7 @@
             :class="{ active: activeKey === 'meta:ribbon' }"
             @click="emit('select-special', 'ribbon')"
           >
-            <LayoutGrid :size="12" class="item-ic" />
+            <LayoutGrid :size="13" class="item-ic" />
             <span class="item-name">customUI14.xml</span>
           </button>
         </div>
@@ -233,9 +241,9 @@ const compDiagCount = (compName: string) =>
 
 <style scoped>
 .sidebar-root {
-  width: 248px;
+  width: 100%;
+  height: 100%;
   flex-shrink: 0;
-  border-right: 1px solid var(--border);
   background: var(--bg-sidebar);
   display: flex;
   flex-direction: column;
@@ -304,48 +312,103 @@ const compDiagCount = (compName: string) =>
 .sb-tree {
   flex: 1;
   overflow-y: auto;
-  padding: 6px 4px;
+  padding: 4px 0;
 }
-.sb-group { margin-bottom: 6px; }
+.sb-group {
+  margin-bottom: 2px;
+}
 .sb-group-head {
+  height: 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 6px;
-  border-radius: 4px;
+  padding: 0 8px;
+  border-radius: 0;
   cursor: pointer;
   font-size: 11.5px;
   font-weight: 600;
   color: var(--text-muted);
+  gap: 6px;
 }
-.sb-group-head:hover { background: var(--bg-hover); color: var(--text-main); }
-.sb-group-left,
-.sb-group-right { display: flex; align-items: center; gap: 5px; }
+.sb-group-head:hover {
+  background: var(--vsc-list-hover);
+  color: var(--text-main);
+}
+.sb-group-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+.sb-chev {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.grp-ic {
+  flex-shrink: 0;
+}
+.sb-group-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-group-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
 .sb-mini-add {
   width: 18px;
   height: 18px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg-root);
-  color: var(--text-main);
-  font-size: 12px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-.sb-mini-add:hover { border-color: var(--accent); color: var(--accent); }
+.sb-mini-add:hover {
+  background: var(--vsc-btn-secondary);
+  color: var(--text-main);
+}
 
-.sb-items { display: flex; flex-direction: column; gap: 1px; padding-left: 8px; margin-top: 2px; }
+.sb-items {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding-left: 0;
+  margin-top: 0;
+}
+.sb-items::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 0;
+  bottom: 2px;
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
 .sb-item {
   width: 100%;
+  height: 24px;
   border: none;
   background: transparent;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: 2px;
+  gap: 7px;
+  padding: 0 10px 0 29px;
+  border-radius: 0;
   text-align: left;
   font-size: 12px;
   color: var(--text-main);
@@ -355,8 +418,8 @@ const compDiagCount = (compName: string) =>
 .item-ic { color: var(--text-muted); flex-shrink: 0; }
 .sb-item.active .item-ic { color: var(--vsc-list-active-fg); }
 .sb-item.active .item-meta { color: rgba(255, 255, 255, 0.78); }
-.item-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item-meta { font-size: 10px; color: var(--text-muted); }
+.item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-meta { font-size: 10.5px; color: var(--text-muted); flex-shrink: 0; min-width: 18px; text-align: right; }
 
 .sb-footer {
   padding: 8px;

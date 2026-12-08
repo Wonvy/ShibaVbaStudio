@@ -395,6 +395,77 @@ textarea:focus {
   border-left: 1px solid var(--border);
 }
 
+/* ==================== VS Code Draggable Splitters ==================== */
+.vsc-splitter-v {
+  width: 5px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  position: relative;
+  background: transparent;
+  z-index: 30;
+  margin: 0 -2px;
+  touch-action: none;
+}
+
+.vsc-splitter-v::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background: var(--border);
+  transition: background 0.12s, width 0.12s, left 0.12s;
+}
+
+.vsc-splitter-v:hover::after,
+.vsc-splitter-v.dragging::after {
+  left: 1px;
+  width: 3px;
+  background: var(--accent);
+}
+
+.vsc-splitter-h {
+  height: 5px;
+  flex-shrink: 0;
+  cursor: row-resize;
+  position: relative;
+  background: transparent;
+  z-index: 30;
+  margin: -2px 0;
+  touch-action: none;
+}
+
+.vsc-splitter-h::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2px;
+  height: 1px;
+  background: var(--border);
+  transition: background 0.12s, height 0.12s, top 0.12s;
+}
+
+.vsc-splitter-h:hover::after,
+.vsc-splitter-h.dragging::after {
+  top: 1px;
+  height: 3px;
+  background: var(--accent);
+}
+
+.is-resizing-col,
+.is-resizing-col * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+.is-resizing-row,
+.is-resizing-row * {
+  cursor: row-resize !important;
+  user-select: none !important;
+}
+
 /* ==================== Iconic VS Code Blue Status Bar (22px) ==================== */
 .ide-statusbar {
   height: 22px;

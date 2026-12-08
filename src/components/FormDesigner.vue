@@ -72,38 +72,75 @@
     <!-- 主工作区：控件箱 + 画布 + 属性检查器 -->
     <div class="designer-body">
       <!-- 左侧控件箱（可拖拽到窗体或 Frame/MultiPage，也可单击直接放置） -->
-      <aside v-if="showToolbox" class="toolbox-pane">
-        <div class="tb-group-head shiba">★ Shiba 跨平台自绘（零 ActiveX）</div>
-        <div class="tb-list">
-          <div
-            v-for="item in shibaTools"
-            :key="item.type"
-            class="tb-item shiba"
-            draggable="true"
-            :title="item.description"
-            @dragstart="onToolDragStart(item, $event)"
-            @click="quickAddControl(item)"
-          >
-            <span class="tb-item-dot"></span>
-            <span class="tb-item-label">{{ item.label }}</span>
+      <aside v-if="showToolbox" class="toolbox-pane" :style="{ width: `${toolboxWidth}px` }">
+        <div class="tb-mode-bar">
+          <span class="tb-mode-title">控件箱</span>
+          <div class="seg-group tb-mode-seg" title="切换控件箱显示模式">
+            <button
+              class="seg-btn"
+              :class="{ active: toolboxViewMode === 'icon' }"
+              title="图标列表模式"
+              @click="setToolboxMode('icon')"
+            >
+              <List :size="11" />
+              <span>图标</span>
+            </button>
+            <button
+              class="seg-btn"
+              :class="{ active: toolboxViewMode === 'preview' }"
+              title="真实控件预览模式"
+              @click="setToolboxMode('preview')"
+            >
+              <Eye :size="11" />
+              <span>真实</span>
+            </button>
           </div>
         </div>
 
-        <div class="tb-group-head">标准 MSForms 控件（Win & Mac）</div>
-        <div class="tb-list">
-          <div
-            v-for="item in nativeTools"
-            :key="item.type"
-            class="tb-item"
-            draggable="true"
-            :title="item.description"
-            @dragstart="onToolDragStart(item, $event)"
-            @click="quickAddControl(item)"
-          >
-            <span class="tb-item-label">{{ item.label }}</span>
+        <div class="tb-scroll">
+          <div class="tb-group-head shiba">★ Shiba 跨平台自绘（零 ActiveX）</div>
+          <div class="tb-list" :class="{ 'is-preview': toolboxViewMode === 'preview' }">
+            <div
+              v-for="item in shibaTools"
+              :key="item.type"
+              class="tb-item shiba"
+              :class="{ 'preview-card': toolboxViewMode === 'preview' }"
+              draggable="true"
+              :title="item.description"
+              @dragstart="onToolDragStart(item, $event)"
+              @click="quickAddControl(item)"
+            >
+              <ToolboxControlPreview :type="item.type" :mode="toolboxViewMode" />
+              <span class="tb-item-label">{{ item.label }}</span>
+            </div>
+          </div>
+
+          <div class="tb-group-head">标准 MSForms 控件（Win & Mac）</div>
+          <div class="tb-list" :class="{ 'is-preview': toolboxViewMode === 'preview' }">
+            <div
+              v-for="item in nativeTools"
+              :key="item.type"
+              class="tb-item"
+              :class="{ 'preview-card': toolboxViewMode === 'preview' }"
+              draggable="true"
+              :title="item.description"
+              @dragstart="onToolDragStart(item, $event)"
+              @click="quickAddControl(item)"
+            >
+              <ToolboxControlPreview :type="item.type" :mode="toolboxViewMode" />
+              <span class="tb-item-label">{{ item.label }}</span>
+            </div>
           </div>
         </div>
       </aside>
+
+      <div
+        v-if="showToolbox"
+        class="vsc-splitter-v"
+        :class="{ dragging: activeSplit === 'toolbox' }"
+        title="拖动调整控件箱宽度"
+        @pointerdown="startToolboxResize"
+      ></div>
 
       <!-- 中间画布舞台 -->
       <div class="canvas-stage" @pointerdown="selectedNames = []">
@@ -176,19 +213,28 @@
         </div>
       </div>
 
+      <div
+        class="vsc-splitter-v"
+        :class="{ dragging: activeSplit === 'inspector' }"
+        title="拖动调整属性检查器宽度"
+        @pointerdown="startInspectorResize"
+      ></div>
+
       <!-- 右侧大纲与属性检查器 -->
-      <PropertyInspector
-        :layout="layout"
-        :selected-control="primarySelectedControl"
-        :code="code"
-        @select="(c) => (selectedNames = c ? [c.name] : [])"
-        @update-control-prop="onUpdateControlProp"
-        @update-widget-prop="onUpdateWidgetProp"
-        @update-form-prop="onUpdateFormProp"
-        @delete-control="onDeleteControl"
-        @migrate-single="onMigrateSingleActiveX"
-        @jump-or-insert-event="onJumpOrInsertEvent"
-      />
+      <div class="inspector-wrap" :style="{ width: `${inspectorWidth}px` }">
+        <PropertyInspector
+          :layout="layout"
+          :selected-control="primarySelectedControl"
+          :code="code"
+          @select="(c) => (selectedNames = c ? [c.name] : [])"
+          @update-control-prop="onUpdateControlProp"
+          @update-widget-prop="onUpdateWidgetProp"
+          @update-form-prop="onUpdateFormProp"
+          @delete-control="onDeleteControl"
+          @migrate-single="onMigrateSingleActiveX"
+          @jump-or-insert-event="onJumpOrInsertEvent"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -199,6 +245,8 @@ import {
   AlignStartHorizontal,
   AlignStartVertical,
   Boxes,
+  Eye,
+  List,
   MousePointerClick,
   MoveHorizontal,
   MoveVertical,
@@ -210,6 +258,7 @@ import {
 import type { FormControl, UserFormLayout } from '../types/ide'
 import DesignerControlNode from './DesignerControlNode.vue'
 import PropertyInspector from './PropertyInspector.vue'
+import ToolboxControlPreview from './ToolboxControlPreview.vue'
 import {
   TOOLBOX_ITEMS,
   buildDefaultEventStub,
@@ -235,6 +284,53 @@ const emit = defineEmits<{
 }>()
 
 const showToolbox = ref(true)
+const toolboxViewMode = ref<'icon' | 'preview'>(
+  (localStorage.getItem('shiba_toolbox_mode') as 'icon' | 'preview') || 'icon'
+)
+const toolboxWidth = ref<number>(Number(localStorage.getItem('shiba_toolbox_w')) || 200)
+const inspectorWidth = ref<number>(Number(localStorage.getItem('shiba_inspector_w')) || 260)
+const activeSplit = ref<'toolbox' | 'inspector' | null>(null)
+
+function setToolboxMode(mode: 'icon' | 'preview') {
+  toolboxViewMode.value = mode
+  localStorage.setItem('shiba_toolbox_mode', mode)
+}
+
+function startToolboxResize(e: PointerEvent) {
+  e.preventDefault()
+  activeSplit.value = 'toolbox'
+  const startX = e.clientX
+  const startW = toolboxWidth.value
+  const onMove = (ev: PointerEvent) => {
+    toolboxWidth.value = Math.max(148, Math.min(340, Math.round(startW + (ev.clientX - startX))))
+  }
+  const onUp = () => {
+    activeSplit.value = null
+    localStorage.setItem('shiba_toolbox_w', String(toolboxWidth.value))
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+}
+
+function startInspectorResize(e: PointerEvent) {
+  e.preventDefault()
+  activeSplit.value = 'inspector'
+  const startX = e.clientX
+  const startW = inspectorWidth.value
+  const onMove = (ev: PointerEvent) => {
+    inspectorWidth.value = Math.max(200, Math.min(440, Math.round(startW - (ev.clientX - startX))))
+  }
+  const onUp = () => {
+    activeSplit.value = null
+    localStorage.setItem('shiba_inspector_w', String(inspectorWidth.value))
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+}
 const skinMode = ref<'shiba' | 'native'>('shiba')
 const platformPreview = ref<'windows' | 'macos'>('windows')
 const interactiveMode = ref(false)
@@ -706,54 +802,102 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 .toolbox-pane {
-  width: 186px;
   flex-shrink: 0;
-  border-right: 1px solid var(--border);
   background: var(--bg-sidebar);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.tb-mode-bar {
+  height: 30px;
+  flex-shrink: 0;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+.tb-mode-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.tb-mode-seg .seg-btn {
+  height: 20px;
+  padding: 0 6px;
+  font-size: 10.5px;
+}
+.tb-scroll {
+  flex: 1;
   overflow-y: auto;
-  padding: 8px;
+  padding: 6px 8px 10px;
 }
 .tb-group-head {
   font-size: 10.5px;
   font-weight: 600;
   color: var(--text-muted);
-  margin: 8px 2px 5px;
+  margin: 10px 2px 5px;
 }
 .tb-group-head.shiba {
-  color: var(--accent);
+  color: #3794ff;
   margin-top: 2px;
+}
+[data-theme="light"] .tb-group-head.shiba {
+  color: #005fb8;
 }
 .tb-list {
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
+.tb-list.is-preview {
+  gap: 6px;
+}
 .tb-item {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   padding: 5px 8px;
-  border-radius: 4px;
+  border-radius: 3px;
   border: 1px solid transparent;
   background: var(--bg-surface);
   font-size: 11.5px;
   cursor: grab;
   transition: border-color 0.12s, background 0.12s;
 }
+.tb-item.preview-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 7px 8px 6px;
+  border-color: var(--border);
+}
+.tb-item.preview-card .tb-item-label {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
 .tb-item:hover {
-  border-color: hsl(var(--sh-primary) / 0.5);
+  border-color: hsl(var(--sh-primary) / 0.65);
   background: var(--bg-hover);
 }
 .tb-item.shiba {
-  border-color: hsl(var(--sh-primary) / 0.25);
+  border-color: hsl(var(--sh-primary) / 0.28);
   background: hsl(var(--sh-primary) / 0.08);
 }
-.tb-item-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
+.tb-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inspector-wrap {
   flex-shrink: 0;
+  min-height: 0;
+  display: flex;
 }
 
 .canvas-stage {

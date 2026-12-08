@@ -1,7 +1,7 @@
 <template>
-  <aside class="inspector-root">
+  <aside ref="inspRef" class="inspector-root">
     <!-- 控件大纲 -->
-    <section class="insp-sec insp-tree">
+    <section class="insp-sec insp-tree" :style="{ height: `${treeRatio * 100}%` }">
       <div class="insp-head">
         <span>控件大纲</span>
         <span class="badge-count">{{ flatList.length }}</span>
@@ -35,6 +35,13 @@
         </button>
       </div>
     </section>
+
+    <div
+      class="vsc-splitter-h"
+      :class="{ dragging: draggingTree }"
+      title="拖动调整控件大纲与属性面板高度"
+      @pointerdown="startTreeResize"
+    ></div>
 
     <!-- 属性编辑器 -->
     <section class="insp-sec insp-props">
@@ -235,7 +242,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { FormControl, UserFormLayout } from '../types/ide'
 import { findEventLineInCode, flattenControls, getControlTypeLabel } from '../utils/designerHelpers'
 
@@ -280,13 +287,38 @@ const onWidgetNum = (key: string, e: Event) => {
   const v = Number((e.target as HTMLInputElement).value)
   if (!Number.isNaN(v)) onWidgetProp(key, v)
 }
+
+const inspRef = ref<HTMLElement | null>(null)
+const treeRatio = ref<number>(Number(localStorage.getItem('shiba_insp_tree_ratio')) || 0.36)
+const draggingTree = ref(false)
+
+function startTreeResize(e: PointerEvent) {
+  e.preventDefault()
+  const rect = inspRef.value?.getBoundingClientRect()
+  if (!rect || rect.height <= 0) return
+  draggingTree.value = true
+  document.body.classList.add('is-resizing-row')
+  const onMove = (ev: PointerEvent) => {
+    const r = (ev.clientY - rect.top) / rect.height
+    treeRatio.value = Math.max(0.15, Math.min(0.72, Number(r.toFixed(4))))
+  }
+  const onUp = () => {
+    draggingTree.value = false
+    document.body.classList.remove('is-resizing-row')
+    localStorage.setItem('shiba_insp_tree_ratio', String(treeRatio.value))
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+}
 </script>
 
 <style scoped>
 .inspector-root {
-  width: 264px;
+  width: 100%;
+  height: 100%;
   flex-shrink: 0;
-  border-left: 1px solid var(--border);
   background: var(--bg-sidebar);
   display: flex;
   flex-direction: column;
@@ -298,8 +330,7 @@ const onWidgetNum = (key: string, e: Event) => {
   min-height: 0;
 }
 .insp-tree {
-  height: 36%;
-  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
 }
 .insp-props {
   flex: 1;
