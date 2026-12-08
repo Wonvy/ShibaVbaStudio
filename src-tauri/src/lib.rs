@@ -3,6 +3,19 @@ mod runner;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Isolate WebView2 user data folder in dev builds so `pnpm tauri dev` never conflicts
+    // with an installed release instance (avoids WebView2 HRESULT 0x800700AA ERROR_BUSY).
+    #[cfg(all(target_os = "windows", debug_assertions))]
+    if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            let dev_dir = std::path::PathBuf::from(local).join("com.shibappt.vba-studio-dev");
+            // SAFETY: invoked at process startup before spawning threads / WebView2.
+            unsafe {
+                std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", dev_dir);
+            }
+        }
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
