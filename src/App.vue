@@ -9,7 +9,13 @@
     <!-- 无边框一体化顶部栏（支持原生拖动、双击最大化、右上角自绘窗口控制按钮） -->
     <header class="ide-topbar" data-tauri-drag-region @dblclick.self="handleToggleMaximize">
       <div class="brand-group" @click.stop>
-        <span class="brand-dot" data-tauri-drag-region>SV</span>
+        <img
+          :src="shibaLogoUrl"
+          alt="ShibaVBA Studio"
+          class="brand-logo"
+          draggable="false"
+          data-tauri-drag-region
+        />
         <span class="brand-title" data-tauri-drag-region>ShibaVBA</span>
 
         <button
@@ -620,6 +626,7 @@ import type {
   WorkspaceState,
 } from './types/ide'
 import * as api from './api/bridge'
+import shibaLogoUrl from './assets/shibavba-logo.png'
 import SidebarExplorer from './components/SidebarExplorer.vue'
 import CodeOutlinePanel from './components/CodeOutlinePanel.vue'
 import CodeMinimap from './components/CodeMinimap.vue'
