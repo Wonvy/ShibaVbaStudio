@@ -523,7 +523,7 @@ fn serialize_control_object<RW: Read + Write + Seek>(
                 &format!("{}/\x01CompObj", mp_storage),
                 &build_comp_obj_stream(
                     &[0x70, 0x13, 0xE3, 0x46, 0x7A, 0x3F, 0xCE, 0x11, 0xBE, 0xD6, 0x00, 0xAA, 0x00, 0x61, 0x10, 0x80],
-                    "Microsoft Forms 2.0 MultiPage",
+                    "Microsoft Forms 2.0 Form",
                     "Forms.MultiPage.1",
                 ),
             )?;
@@ -589,9 +589,9 @@ fn serialize_control_object<RW: Read + Write + Seek>(
             // MS-OFORMS 2.2.6 MultiPage layout:
             // Site #0 is the internal TabStrip site (ClsidCacheIndex = 18, ObjectStreamSize = mp_o.len()),
             // followed by each Page site (ClsidCacheIndex = 7, iXX substorage).
-            let mut mp_next_id = 1i32;
-            let tabstrip_id = mp_next_id;
-            mp_next_id += 1;
+            // All IDs across the MultiPage, TabStrip, Pages, and Page children MUST share the global `next_id`!
+            let tabstrip_id = *next_id;
+            *next_id += 1;
 
             let mut page_sites = Vec::with_capacity(1 + pages.len());
             page_sites.push(serialize_multipage_tabstrip_site(tabstrip_id, mp_o.len() as u32));
@@ -599,8 +599,8 @@ fn serialize_control_object<RW: Read + Write + Seek>(
             let mut page_ids = Vec::with_capacity(pages.len());
             let active_idx = ctrl.active_tab_index.max(0) as usize;
             for (idx, pg) in pages.iter().enumerate() {
-                let pg_id = mp_next_id;
-                mp_next_id += 1;
+                let pg_id = *next_id;
+                *next_id += 1;
                 page_ids.push(pg_id);
 
                 let pg_storage = format!("{}/i{:02}", mp_storage, pg_id);
@@ -617,8 +617,8 @@ fn serialize_control_object<RW: Read + Write + Seek>(
                 )?;
 
                 let pg_spec = ContainerSpec {
-                    width: ctrl.width,
-                    height: (ctrl.height - 22.0).max(40.0),
+                    width: (ctrl.width - 6.0).max(40.0),
+                    height: (ctrl.height - 24.0).max(40.0),
                     caption: String::new(),
                     back_color: pg.back_color.clone(),
                     fore_color: pg.fore_color.clone(),
@@ -633,11 +633,12 @@ fn serialize_control_object<RW: Read + Write + Seek>(
                     enabled: pg.enabled,
                     is_root_form: false,
                 };
-                let mut pg_child_next_id = 1i32;
-                write_container_storage(comp, &pg_storage, &pg_spec, &pg.children, assets, &mut pg_child_next_id, code_page)?;
+                write_container_storage(comp, &pg_storage, &pg_spec, &pg.children, assets, next_id, code_page)?;
 
                 let mut pg_site_ctrl = pg.clone();
                 pg_site_ctrl.control_type = "Page".into();
+                pg_site_ctrl.left = 2.0;
+                pg_site_ctrl.top = 20.0;
                 pg_site_ctrl.visible = idx == active_idx;
                 page_sites.push(serialize_ole_site(&pg_site_ctrl, pg_id, 7, 0, (idx + 1) as i16));
             }
@@ -646,20 +647,20 @@ fn serialize_control_object<RW: Read + Write + Seek>(
                 width: ctrl.width,
                 height: ctrl.height,
                 caption: String::new(),
-                back_color: ctrl.back_color.clone(),
-                fore_color: ctrl.fore_color.clone(),
+                back_color: String::new(),
+                fore_color: String::new(),
                 border_color: String::new(),
                 border_style: 0,
                 special_effect: 0,
-                font_name: ctrl.font_name.clone(),
-                font_size: ctrl.font_size,
+                font_name: String::new(),
+                font_size: 0.0,
                 font_bold: false,
                 font_italic: false,
                 font_underline: false,
                 enabled: ctrl.enabled,
                 is_root_form: false,
             };
-            let mut mp_f = serialize_form_control_header(&mp_spec, mp_next_id as u32, code_page);
+            let mut mp_f = serialize_form_control_header(&mp_spec, *next_id as u32, code_page);
             let mut site_block = Vec::new();
             for _ in 0..page_sites.len() {
                 site_block.push(0x00);
@@ -1038,14 +1039,18 @@ fn serialize_tab_strip(ctrl: &FormControl) -> Vec<u8> {
     } else {
         ctrl.tab_captions.clone()
     };
+    let n = tabs.len();
 
+    // bit 0: ListIndex
     prop_mask |= 1 << 0;
-    data.write_i32(ctrl.active_tab_index.max(0));
+    data.write_i32(ctrl.active_tab_index.max(0).min((n as i32) - 1));
 
+    // bit 1: BackColor
     if !ctrl.back_color.is_empty() {
         prop_mask |= 1 << 1;
         data.write_u32(css_hex_to_ole_color(&ctrl.back_color, 0x8000_000F));
     }
+    // bit 2: ForeColor
     if !ctrl.fore_color.is_empty() {
         prop_mask |= 1 << 2;
         data.write_u32(css_hex_to_ole_color(&ctrl.fore_color, 0x8000_0012));
@@ -1057,26 +1062,64 @@ fn serialize_tab_strip(ctrl: &FormControl) -> Vec<u8> {
     extra.write_i32((ctrl.width.max(40.0) * PX_TO_HIMETRIC).round() as i32);
     extra.write_i32((ctrl.height.max(24.0) * PX_TO_HIMETRIC).round() as i32);
 
-    // Encode tab items array
+    // Encode all per-tab arrays matching authentic MS-OFORMS 2.2.8 TabStrip layout:
+    // Items (bit 5), TipStrings (bit 15), Names (bit 17), TabsAllocated (bit 19),
+    // Tags (bit 20), TabData (bit 21), Accelerator (bit 22), fTabFlagData/fStream (bit 23)
     let mut items_buf = AlignedWriter::new();
-    for cap in &tabs {
-        items_buf.write_tabstrip_string(cap);
-    }
-    let items_bytes = items_buf.into_bytes();
+    let mut tips_buf = AlignedWriter::new();
+    let mut names_buf = AlignedWriter::new();
+    let mut tags_buf = AlignedWriter::new();
+    let mut accel_buf = AlignedWriter::new();
 
-    // bit 5: Items byte size
+    for (idx, cap) in tabs.iter().enumerate() {
+        items_buf.write_tabstrip_string(cap);
+        tips_buf.write_u32(0); // empty TipString
+        names_buf.write_tabstrip_string(&format!("Tab{}", idx + 1));
+        tags_buf.write_u32(0); // empty Tag
+        accel_buf.write_u32(0); // empty Accelerator
+    }
+
+    let items_bytes = items_buf.into_bytes();
+    let tips_bytes = tips_buf.into_bytes();
+    let names_bytes = names_buf.into_bytes();
+    let tags_bytes = tags_buf.into_bytes();
+    let accel_bytes = accel_buf.into_bytes();
+
+    // bit 5: Items
     prop_mask |= 1 << 5;
     data.write_u32(items_bytes.len() as u32);
     extra.extend_raw(&items_bytes);
 
-    // bit 18: VariousPropertyBits
-    prop_mask |= 1 << 18;
-    data.write_u32(if ctrl.enabled { 0x0000_001B } else { 0x0000_0019 });
+    // bit 15: TipStrings
+    prop_mask |= 1 << 15;
+    data.write_u32(tips_bytes.len() as u32);
+    extra.extend_raw(&tips_bytes);
 
-    // bit 19: TabsAllocated & bit 21: TabData count (MS-OFORMS 2.2.8.2)
-    prop_mask |= (1 << 19) | (1 << 21);
-    data.write_u32(tabs.len() as u32);
-    data.write_u32(tabs.len() as u32);
+    // bit 17: Names
+    prop_mask |= 1 << 17;
+    data.write_u32(names_bytes.len() as u32);
+    extra.extend_raw(&names_bytes);
+
+    // bit 19: TabsAllocated
+    prop_mask |= 1 << 19;
+    data.write_u32(n.max(4) as u32);
+
+    // bit 20: Tags
+    prop_mask |= 1 << 20;
+    data.write_u32(tags_bytes.len() as u32);
+    extra.extend_raw(&tags_bytes);
+
+    // bit 21: TabData count
+    prop_mask |= 1 << 21;
+    data.write_u32(n as u32);
+
+    // bit 22: Accelerator
+    prop_mask |= 1 << 22;
+    data.write_u32(accel_bytes.len() as u32);
+    extra.extend_raw(&accel_bytes);
+
+    // bit 23: fHasTabFlagData (required by real Office MSForms so trailing TabStripTabFlagData array is read!)
+    prop_mask |= 1 << 23;
 
     data.align(4);
     let mut body = data.into_bytes();
@@ -1103,8 +1146,7 @@ fn serialize_tab_strip(ctrl: &FormControl) -> Vec<u8> {
     out.extend_from_slice(&tp);
 
     // MS-OFORMS 2.2.8.5 TabStripTabFlagData: 4-byte flags per tab (0x03 = Visible | Enabled)
-    // Required whenever PropMask bit 21 (fTabData) is set!
-    for _ in 0..tabs.len() {
+    for _ in 0..n {
         out.extend_from_slice(&3u32.to_le_bytes());
     }
     out

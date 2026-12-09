@@ -23,11 +23,27 @@ pub struct WorkspaceState {
     pub diagnostics: Vec<DiagnosticItem>,
 }
 
-/// Initializes a brand-new, Git-ready modular VBA project with a sample UserForm + ShibaSlider + Module.
+/// Embedded official showcase project files (web-style all-controls form + 9 cross-platform VBA libraries).
+const TPL_MOD_MAIN: &str = include_str!("../../templates/official_showcase/src/modules/mod_Main.bas");
+const TPL_LIB_PPT_SHAPE: &str = include_str!("../../templates/official_showcase/src/modules/lib/mod_LibPptShape.bas");
+const TPL_LIB_PPT_TEXT: &str = include_str!("../../templates/official_showcase/src/modules/lib/mod_LibPptText.bas");
+const TPL_LIB_COLOR: &str = include_str!("../../templates/official_showcase/src/modules/lib/mod_LibColor.bas");
+const TPL_LIB_STRING: &str = include_str!("../../templates/official_showcase/src/modules/lib/mod_LibString.bas");
+const TPL_LIB_ARRAY: &str = include_str!("../../templates/official_showcase/src/modules/lib/mod_LibArray.bas");
+const TPL_LIB_FILE_IO: &str = include_str!("../../templates/official_showcase/src/modules/lib/mod_LibFileIO.bas");
+const TPL_LIB_JSON: &str = include_str!("../../templates/official_showcase/src/modules/lib/mod_LibJson.bas");
+const TPL_LIB_HTTP: &str = include_str!("../../templates/official_showcase/src/modules/lib/mod_LibHttp.bas");
+const TPL_CLS_TIMER: &str = include_str!("../../templates/official_showcase/src/classes/cls_ShibaTimer.cls");
+const TPL_FRM_STUDIO_JSON: &str = include_str!("../../templates/official_showcase/src/forms/frm_ShibaStudio/frm_ShibaStudio.form.json");
+const TPL_FRM_STUDIO_VBA: &str = include_str!("../../templates/official_showcase/src/forms/frm_ShibaStudio/frm_ShibaStudio.vba");
+const TPL_CUSTOM_UI_XML: &str = include_str!("../../templates/official_showcase/ribbon/customUI14.xml");
+
+/// Initializes a brand-new, Git-ready modular VBA project using the Official ShibaVBA Showcase template
+/// (web-style UserForm covering all 19 control types + 9 cross-platform VBA utility libraries).
 pub fn init_new_workspace(dir: &Path, project_name: &str, host: HostApp) -> Result<WorkspaceState> {
-    std::fs::create_dir_all(dir.join("src").join("modules"))?;
+    std::fs::create_dir_all(dir.join("src").join("modules").join("lib"))?;
     std::fs::create_dir_all(dir.join("src").join("classes"))?;
-    std::fs::create_dir_all(dir.join("src").join("forms").join("frm_Demo"))?;
+    std::fs::create_dir_all(dir.join("src").join("forms").join("frm_ShibaStudio"))?;
     std::fs::create_dir_all(dir.join("ribbon"))?;
 
     let manifest = ProjectManifest {
@@ -68,151 +84,34 @@ pub fn init_new_workspace(dir: &Path, project_name: &str, host: HostApp) -> Resu
         "dist/\n.shiba-cache/\n*.pptm\n*.ppam\n*.xlsm\n*.xlam\n*.docm\n.DS_Store\nThumbs.db\n",
     )?;
 
-    let sample_mod = r#"Option Explicit
+    // Modules (entry + 8 cross-platform utility libraries)
+    let mod_dir = dir.join("src").join("modules");
+    let lib_dir = mod_dir.join("lib");
+    std::fs::write(mod_dir.join("mod_Main.bas"), normalize_lf(TPL_MOD_MAIN))?;
+    std::fs::write(lib_dir.join("mod_LibPptShape.bas"), normalize_lf(TPL_LIB_PPT_SHAPE))?;
+    std::fs::write(lib_dir.join("mod_LibPptText.bas"), normalize_lf(TPL_LIB_PPT_TEXT))?;
+    std::fs::write(lib_dir.join("mod_LibColor.bas"), normalize_lf(TPL_LIB_COLOR))?;
+    std::fs::write(lib_dir.join("mod_LibString.bas"), normalize_lf(TPL_LIB_STRING))?;
+    std::fs::write(lib_dir.join("mod_LibArray.bas"), normalize_lf(TPL_LIB_ARRAY))?;
+    std::fs::write(lib_dir.join("mod_LibFileIO.bas"), normalize_lf(TPL_LIB_FILE_IO))?;
+    std::fs::write(lib_dir.join("mod_LibJson.bas"), normalize_lf(TPL_LIB_JSON))?;
+    std::fs::write(lib_dir.join("mod_LibHttp.bas"), normalize_lf(TPL_LIB_HTTP))?;
 
-Public Sub ShowDemoDialog()
-    frm_Demo.Show vbModeless
-End Sub
-
-Public Sub OnRibbonOpenDemo(ByVal control As IRibbonControl)
-    ShowDemoDialog
-End Sub
-"#;
-    std::fs::write(dir.join("src").join("modules").join("mod_Main.bas"), sample_mod)?;
-
-    let sample_form_vba = r#"Option Explicit
-
-Private Sub sdrOpacity_Scroll()
-    lblOpacityVal.Caption = CStr(sdrOpacity.Value) & "%"
-End Sub
-
-Private Sub btnApply_Click()
-    On Error Resume Next
-    If ActiveWindow.Selection.Type = ppSelectionShapes Then
-        Dim shp As Shape
-        For Each shp In ActiveWindow.Selection.ShapeRange
-            shp.Fill.Transparency = 1 - (sdrOpacity.Value / 100#)
-        Next shp
-    Else
-        MsgBox "请先选中至少一个图形（透明度：" & sdrOpacity.Value & "%）", vbInformation, "ShibaVBA"
-    End If
-End Sub
-
-Private Sub btnClose_Click()
-    Unload Me
-End Sub
-"#;
+    // Classes
     std::fs::write(
-        dir.join("src").join("forms").join("frm_Demo").join("frm_Demo.vba"),
-        sample_form_vba,
+        dir.join("src").join("classes").join("cls_ShibaTimer.cls"),
+        normalize_lf(TPL_CLS_TIMER),
     )?;
 
-    let mut slider_props = std::collections::BTreeMap::new();
-    slider_props.insert("min".into(), serde_json::json!(0));
-    slider_props.insert("max".into(), serde_json::json!(100));
-    slider_props.insert("value".into(), serde_json::json!(80));
-    slider_props.insert("smallChange".into(), serde_json::json!(5));
-    slider_props.insert("largeChange".into(), serde_json::json!(20));
+    // Official Web-Style All-Controls Showcase UserForm
+    let form_dir = dir.join("src").join("forms").join("frm_ShibaStudio");
+    std::fs::write(form_dir.join("frm_ShibaStudio.form.json"), normalize_lf(TPL_FRM_STUDIO_JSON))?;
+    std::fs::write(form_dir.join("frm_ShibaStudio.vba"), normalize_lf(TPL_FRM_STUDIO_VBA))?;
 
-    let mut sw_props = std::collections::BTreeMap::new();
-    sw_props.insert("value".into(), serde_json::json!(true));
-
-    let mut primary_btn_props = std::collections::BTreeMap::new();
-    primary_btn_props.insert("role".into(), serde_json::json!("primary"));
-
-    let demo_layout = UserFormLayout {
-        name: "frm_Demo".into(),
-        caption: "ShibaVBA 跨平台窗体示例 (Win & Mac)".into(),
-        width: 380.0,
-        height: 230.0,
-        back_color: "#F4F4F6".into(),
-        fore_color: "#27272A".into(),
-        font_name: "Microsoft YaHei UI".into(),
-        font_size: 9.0,
-        source: "source".into(),
-        warning: String::new(),
-        controls: vec![
-            make_ctrl("lblTitle", "Label", 18.0, 16.0, 220.0, 20.0, "图形不透明度（纯 MSForms 自绘滑块）：", Default::default()),
-            make_ctrl("lblOpacityVal", "Label", 300.0, 16.0, 56.0, 20.0, "80%", Default::default()),
-            make_ctrl("sdrOpacity", "ShibaSlider", 18.0, 44.0, 340.0, 24.0, "", slider_props),
-            make_ctrl("swApplyShadow", "ShibaSwitch", 18.0, 84.0, 200.0, 22.0, "同步应用阴影效果", sw_props),
-            make_ctrl("btnApply", "ShibaFlatButton", 176.0, 174.0, 88.0, 32.0, "应用效果", primary_btn_props),
-            make_ctrl("btnClose", "ShibaFlatButton", 274.0, 174.0, 84.0, 32.0, "关闭", Default::default()),
-        ],
-    };
-    std::fs::write(
-        dir.join("src").join("forms").join("frm_Demo").join("frm_Demo.form.json"),
-        serde_json::to_string_pretty(&demo_layout)? + "\n",
-    )?;
-
-    let custom_ui = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui">
-  <ribbon>
-    <tabs>
-      <tab id="tabShibaDemo" label="ShibaVBA">
-        <group id="grpMain" label="跨平台工具">
-          <button id="btnOpenDemo" label="打开示例窗体" size="large" imageMso="HappyFace" onAction="OnRibbonOpenDemo"/>
-        </group>
-      </tab>
-    </tabs>
-  </ribbon>
-</customUI>
-"#;
-    std::fs::write(dir.join("ribbon").join("customUI14.xml"), custom_ui)?;
+    // Ribbon customUI14.xml
+    std::fs::write(dir.join("ribbon").join("customUI14.xml"), normalize_lf(TPL_CUSTOM_UI_XML))?;
 
     load_workspace(dir)
-}
-
-fn make_ctrl(
-    name: &str,
-    ctrl_type: &str,
-    left: f64,
-    top: f64,
-    width: f64,
-    height: f64,
-    caption: &str,
-    widget_props: std::collections::BTreeMap<String, serde_json::Value>,
-) -> crate::model::FormControl {
-    crate::model::FormControl {
-        name: name.into(),
-        control_type: ctrl_type.into(),
-        id: 0,
-        left,
-        top,
-        width,
-        height,
-        caption: caption.into(),
-        value: String::new(),
-        back_color: String::new(),
-        fore_color: String::new(),
-        border_color: String::new(),
-        back_style: if ctrl_type == "Label" { 0 } else { 1 },
-        border_style: 0,
-        special_effect: 0,
-        text_align: if ctrl_type == "ShibaFlatButton" { "center".into() } else { "left".into() },
-        multi_line: false,
-        word_wrap: true,
-        password_char: String::new(),
-        enabled: true,
-        visible: true,
-        tab_index: 0,
-        tag: String::new(),
-        control_tip_text: String::new(),
-        group_name: String::new(),
-        orientation: -1,
-        font_name: String::new(),
-        font_size: 0.0,
-        font_bold: false,
-        font_italic: false,
-        font_underline: false,
-        picture_data_url: String::new(),
-        picture_asset: String::new(),
-        tab_captions: Vec::new(),
-        active_tab_index: 0,
-        widget_props,
-        activex_info: None,
-        children: Vec::new(),
-    }
 }
 
 /// Loads a modular Git workspace directory into structured IDE state + runs ActiveX & Mac Compat diagnostics.

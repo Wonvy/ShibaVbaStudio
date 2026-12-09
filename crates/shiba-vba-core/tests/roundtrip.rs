@@ -5,19 +5,55 @@ use std::path::Path;
 #[test]
 fn init_build_and_roundtrip_pure_source_project() {
     let tmp = std::env::temp_dir().join(format!("shiba_test_init_{}", uuid::Uuid::new_v4().simple()));
-    let ws = workspace::sync::init_new_workspace(&tmp, "DemoAddIn", HostApp::PowerPoint).unwrap();
-    assert_eq!(ws.manifest.name, "DemoAddIn");
-    assert!(ws.components.iter().any(|c| c.name == "frm_Demo"));
+    let ws = workspace::sync::init_new_workspace(&tmp, "ShibaOfficialShowcase", HostApp::PowerPoint).unwrap();
+    assert_eq!(ws.manifest.name, "ShibaOfficialShowcase");
+
+    // Official showcase template must pass Mac compatibility linter with ZERO errors & warnings!
+    assert!(
+        ws.diagnostics.is_empty(),
+        "Expected 0 diagnostics in official showcase template, got: {:?}",
+        ws.diagnostics
+    );
+    assert!(ws.activex_findings.is_empty(), "Expected 0 ActiveX controls in official showcase");
+
+    // All 11 components present (1 showcase form + 1 entry module + 8 common VBA libraries + 1 timer class)
+    for expected in [
+        "frm_ShibaStudio",
+        "mod_Main",
+        "mod_LibPptShape",
+        "mod_LibPptText",
+        "mod_LibColor",
+        "mod_LibString",
+        "mod_LibArray",
+        "mod_LibFileIO",
+        "mod_LibJson",
+        "mod_LibHttp",
+        "cls_ShibaTimer",
+    ] {
+        assert!(
+            ws.components.iter().any(|c| c.name == expected),
+            "Missing expected showcase component: {}",
+            expected
+        );
+    }
 
     let report = workspace::build::build_workspace(&tmp, None).unwrap();
     assert!(report.success);
     assert_eq!(report.outputs.len(), 2); // dev.pptm + addin.ppam
-    assert!(report.injected_runtime_components.iter().any(|n| n == "cls_ShibaSlider"));
-    assert!(report.injected_runtime_components.iter().any(|n| n == "cls_ShibaSwitch"));
-    assert!(report.injected_runtime_components.iter().any(|n| n == "mod_ShibaUI"));
-    // ProgressBar & ListView were NOT used in Demo, so tree-shaking must exclude them!
-    assert!(!report.injected_runtime_components.iter().any(|n| n == "cls_ShibaListView"));
-    assert!(!report.injected_runtime_components.iter().any(|n| n == "cls_ShibaProgressBar"));
+    // Showcase uses ALL 4 Shiba self-drawn widgets, so all runtime classes must be injected!
+    for rt in [
+        "mod_ShibaUI",
+        "cls_ShibaSlider",
+        "cls_ShibaSwitch",
+        "cls_ShibaProgressBar",
+        "cls_ShibaListView",
+    ] {
+        assert!(
+            report.injected_runtime_components.iter().any(|n| n == rt),
+            "Expected runtime component {} to be injected",
+            rt
+        );
+    }
 
     // Re-read compiled .pptm and verify MS-OVBA + MS-OFORMS round-trip!
     let pptm_path = Path::new(&report.outputs[0]);
@@ -29,22 +65,59 @@ fn init_build_and_roundtrip_pure_source_project() {
     // Zero Windows-only references
     assert!(parsed.references.iter().all(|r| !r.is_windows_only));
 
-    let frm = parsed.components.iter().find(|c| c.name == "frm_Demo").unwrap();
-    // Auto-woven bindings present in compiled code
+    let frm = parsed.components.iter().find(|c| c.name == "frm_ShibaStudio").unwrap();
+    // Auto-woven bindings present in compiled code for all 4 widget types
     assert!(frm.code.contains("WithEvents sdrOpacity As cls_ShibaSlider"));
+    assert!(frm.code.contains("WithEvents sdrCornerRadius As cls_ShibaSlider"));
+    assert!(frm.code.contains("WithEvents pbBuildTask As cls_ShibaProgressBar"));
+    assert!(frm.code.contains("WithEvents swLivePreview As cls_ShibaSwitch"));
+    assert!(frm.code.contains("WithEvents lvLayers As cls_ShibaListView"));
     assert!(frm.code.contains("ShibaUI_CreateSlider"));
+    assert!(frm.code.contains("ShibaUI_CreateListView"));
+    assert!(frm.code.contains("ShibaUI_CreateProgressBar"));
     assert!(frm.code.contains("ShibaUI_CreateSwitch"));
 
-    // MS-OFORMS layout round-tripped and re-hydrated into ShibaSlider & ShibaSwitch!
+    // MS-OFORMS layout round-tripped and re-hydrated recursively across nested Frame & MultiPage!
     let layout = frm.form_layout.as_ref().unwrap();
-    assert_eq!(layout.caption, "ShibaVBA 跨平台窗体示例 (Win & Mac)");
-    assert!((layout.width - 380.0).abs() < 2.0);
-    let slider = layout.controls.iter().find(|c| c.name == "sdrOpacity").unwrap();
-    assert_eq!(slider.control_type, "ShibaSlider");
-    assert_eq!(slider.widget_props.get("value").and_then(|v| v.as_i64()), Some(80));
+    assert!((layout.width - 740.0).abs() < 2.0);
+    assert!((layout.height - 520.0).abs() < 2.0);
 
-    let sw = layout.controls.iter().find(|c| c.name == "swApplyShadow").unwrap();
-    assert_eq!(sw.control_type, "ShibaSwitch");
+    fn collect_types(ctrls: &[shiba_vba_core::model::FormControl], out: &mut std::collections::HashSet<String>) {
+        for c in ctrls {
+            out.insert(c.control_type.clone());
+            collect_types(&c.children, out);
+        }
+    }
+    let mut found_types = std::collections::HashSet::new();
+    collect_types(&layout.controls, &mut found_types);
+    for ctrl_type in [
+        "ShibaSlider",
+        "ShibaListView",
+        "ShibaProgressBar",
+        "ShibaSwitch",
+        "ShibaFlatButton",
+        "Label",
+        "TextBox",
+        "CommandButton",
+        "ToggleButton",
+        "CheckBox",
+        "OptionButton",
+        "ComboBox",
+        "ListBox",
+        "Frame",
+        "MultiPage",
+        "TabStrip",
+        "SpinButton",
+        "ScrollBar",
+        "Image",
+    ] {
+        assert!(
+            found_types.contains(ctrl_type),
+            "Expected control type {} after MS-OFORMS roundtrip, found: {:?}",
+            ctrl_type,
+            found_types
+        );
+    }
 
     let _ = std::fs::remove_dir_all(&tmp);
 }

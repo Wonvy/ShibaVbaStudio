@@ -24,6 +24,7 @@ pub fn run() {
             commands::get_platform_info,
             commands::load_workspace,
             commands::init_new_workspace,
+            commands::open_or_init_official_showcase,
             commands::unpack_package,
             commands::save_workspace_code,
             commands::save_workspace_form_layout,

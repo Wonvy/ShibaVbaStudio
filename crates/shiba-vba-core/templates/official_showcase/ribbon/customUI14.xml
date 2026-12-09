@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui">
+  <ribbon>
+    <tabs>
+      <tab id="tabShibaShowcase" label="ShibaVBA 官方示例">
+        <group id="grpShowcaseUI" label="网页风全控件窗体">
+          <button id="btnOpenShowcase" label="打开控制台窗体" size="large" imageMso="ViewMasterView" onAction="OnRibbonOpenShowcase" screentip="打开 ShibaVBA Studio 官方网页风全控件演示窗体（Win &amp; Mac 零 ActiveX）"/>
+          <button id="btnCreateWebCard" label="一键生成网页卡片" size="large" imageMso="ShapesInsertGallery" onAction="OnRibbonCreateWebCard" screentip="在当前幻灯片绘制一张现代 SaaS 风格卡片"/>
+        </group>
+        <group id="grpShowcaseLibs" label="常用跨平台代码库">
+          <button id="btnRunLibTests" label="运行代码库自检" size="large" imageMso="ReviewTrackChanges" onAction="OnRibbonRunSelfTests" screentip="校验 Color / String / Array / JSON / FileIO / Timer 等 9 大代码库"/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>

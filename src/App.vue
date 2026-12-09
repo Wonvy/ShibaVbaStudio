@@ -84,8 +84,8 @@
           </button>
           <button
             class="vsc-act-btn"
-            :class="{ active: showSidebar && !outlineCollapsed }"
-            title="代码大纲 (Outline)"
+            :class="{ active: !outlineCollapsed && (!isFormActive || formViewMode !== 'design') }"
+            title="右侧代码大纲（位于代码缩略图左侧）"
             @click="toggleOutlineFromBar"
           >
             <ListTree :size="20" :stroke-width="1.6" />
@@ -152,31 +152,6 @@
             @open-activex-doctor="showActiveXModal = true"
           />
         </div>
-
-        <div
-          v-show="!outlineCollapsed"
-          class="vsc-splitter-h"
-          :class="{ dragging: activeSplit === 'outline' }"
-          title="拖动调整代码大纲高度"
-          @pointerdown="startOutlineResize"
-        ></div>
-
-        <div
-          class="sidebar-outline-pane"
-          :style="!outlineCollapsed ? { height: `${outlineHeight}px` } : { height: '28px' }"
-        >
-          <CodeOutlinePanel
-            :symbols="outlineSymbols"
-            :active-symbol-id="cursorSymbol?.id || null"
-            :hovered-symbol-id="effectiveHoveredSymbol?.id || null"
-            :can-run-macros="activeComponent?.kind === 'module'"
-            :collapsed="outlineCollapsed"
-            @update:collapsed="(v) => (outlineCollapsed = v)"
-            @jump="onOutlineJump"
-            @hover="(s) => (outlineHoveredSymbol = s)"
-            @run-macro="handleRunOutlineMacro"
-          />
-        </div>
       </div>
 
       <div
@@ -235,21 +210,64 @@
         <div ref="stageRef" class="stage-container">
           <div
             v-show="!isFormActive || formViewMode !== 'design'"
-            class="stage-pane"
+            class="stage-pane code-workbench-pane"
             :style="isFormActive && formViewMode === 'split' ? { flex: 'none', width: `${splitRatio * 100}%` } : undefined"
           >
-            <MonacoVbaEditor
-              ref="monacoRef"
-              v-model="editorText"
-              :language="editorLanguage"
+            <div class="monaco-pane-wrap">
+              <MonacoVbaEditor
+                ref="monacoRef"
+                v-model="editorText"
+                :language="editorLanguage"
+                :theme="theme"
+                :diagnostics="activeDiagnostics"
+                :highlighted-range="highlightedMacroRange"
+                @save="handleSave"
+                @cursor-change="onEditorCursorChange"
+                @selection-change="(sel) => (selectedCode = sel)"
+                @hover-line="(line) => (editorHoverLine = line)"
+                @scroll-metrics="(m) => (editorScroll = m)"
+                @run-selection="handleRunSelection"
+              />
+            </div>
+
+            <div
+              v-show="!outlineCollapsed"
+              class="vsc-splitter-v"
+              :class="{ dragging: activeSplit === 'outline' }"
+              title="拖动调整右侧代码大纲宽度"
+              @pointerdown="startOutlineWidthResize"
+            ></div>
+
+            <div
+              class="right-outline-pane"
+              :style="{ width: outlineCollapsed ? '26px' : `${outlineWidth}px` }"
+            >
+              <CodeOutlinePanel
+                :symbols="outlineSymbols"
+                :active-symbol-id="cursorSymbol?.id || null"
+                :hovered-symbol-id="effectiveHoveredSymbol?.id || null"
+                :can-run-macros="activeComponent?.kind === 'module'"
+                :collapsed="outlineCollapsed"
+                @update:collapsed="(v) => (outlineCollapsed = v)"
+                @jump="onOutlineJump"
+                @hover="(s) => (outlineHoveredSymbol = s)"
+                @run-macro="handleRunOutlineMacro"
+              />
+            </div>
+
+            <CodeMinimap
+              :code="editorText"
               :theme="theme"
-              :diagnostics="activeDiagnostics"
+              :language="editorLanguage"
+              :scroll-top="editorScroll.scrollTop"
+              :scroll-height="editorScroll.scrollHeight"
+              :viewport-height="editorScroll.viewportHeight"
+              :line-height="editorScroll.lineHeight"
               :highlighted-range="highlightedMacroRange"
-              @save="handleSave"
-              @cursor-change="onEditorCursorChange"
-              @selection-change="(sel) => (selectedCode = sel)"
+              :diagnostics="activeDiagnostics"
+              :cursor-line="cursorPos.line"
+              @scroll-to="(top) => monacoRef?.setScrollTop(top)"
               @hover-line="(line) => (editorHoverLine = line)"
-              @run-selection="handleRunSelection"
             />
           </div>
 
@@ -480,7 +498,8 @@ import type {
 import * as api from './api/bridge'
 import SidebarExplorer from './components/SidebarExplorer.vue'
 import CodeOutlinePanel from './components/CodeOutlinePanel.vue'
-import MonacoVbaEditor, { type HighlightRange, type SelectionInfo } from './components/MonacoVbaEditor.vue'
+import CodeMinimap from './components/CodeMinimap.vue'
+import MonacoVbaEditor, { type HighlightRange, type ScrollMetrics, type SelectionInfo } from './components/MonacoVbaEditor.vue'
 import FormDesigner from './components/FormDesigner.vue'
 import ActiveXDoctorModal from './components/ActiveXDoctorModal.vue'
 import BuildOutputPanel, { type LogEntry } from './components/BuildOutputPanel.vue'
@@ -496,10 +515,10 @@ const platformInfo = ref<PlatformInfo>({
   runnerDescription: '就绪',
 })
 
-const activeKey = ref('comp:frm_HSL')
-const activeComponentName = ref<string | null>('frm_HSL')
+const activeKey = ref('comp:frm_ShibaStudio')
+const activeComponentName = ref<string | null>('frm_ShibaStudio')
 const activeSpecial = ref<'manifest' | 'ribbon' | null>(null)
-const formViewMode = ref<'code' | 'split' | 'design'>('split')
+const formViewMode = ref<'code' | 'split' | 'design'>('design')
 const selectedSub = ref('')
 
 const editorText = ref('')
@@ -510,6 +529,7 @@ const cursorPos = ref({ line: 1, col: 1 })
 const editorHoverLine = ref<number | null>(null)
 const outlineHoveredSymbol = ref<VbaOutlineSymbol | null>(null)
 const selectedCode = ref<SelectionInfo>({ text: '', startLine: 1, endLine: 1 })
+const editorScroll = ref<ScrollMetrics>({ scrollTop: 0, scrollHeight: 400, viewportHeight: 400, lineHeight: 20 })
 const monacoRef = ref<InstanceType<typeof MonacoVbaEditor> | null>(null)
 
 const isSaving = ref(false)
@@ -524,8 +544,8 @@ const stageRef = ref<HTMLElement | null>(null)
 
 // 可拖拽面板尺寸（持久化到 localStorage）
 const sidebarWidth = ref<number>(Number(localStorage.getItem('shiba_sidebar_w')) || 248)
-const outlineHeight = ref<number>(Number(localStorage.getItem('shiba_outline_h')) || 240)
-const splitRatio = ref<number>(Number(localStorage.getItem('shiba_split_ratio')) || 0.42)
+const outlineWidth = ref<number>(Number(localStorage.getItem('shiba_outline_w')) || 218)
+const splitRatio = ref<number>(Number(localStorage.getItem('shiba_split_ratio')) || 0.48)
 const consoleHeight = ref<number>(Number(localStorage.getItem('shiba_console_h')) || 175)
 const consoleCollapsed = ref(false)
 const aiWidth = ref<number>(Number(localStorage.getItem('shiba_ai_w')) || 310)
@@ -608,23 +628,23 @@ function startAiResize(e: PointerEvent) {
   )
 }
 
-function startOutlineResize(e: PointerEvent) {
+function startOutlineWidthResize(e: PointerEvent) {
   e.preventDefault()
-  const startY = e.clientY
-  const startH = outlineHeight.value
+  const startX = e.clientX
+  const startW = outlineWidth.value
   bindDrag(
     'outline',
-    'row',
+    'col',
     (ev) => {
-      outlineHeight.value = Math.max(90, Math.min(540, Math.round(startH - (ev.clientY - startY))))
+      outlineWidth.value = Math.max(150, Math.min(420, Math.round(startW - (ev.clientX - startX))))
     },
-    () => localStorage.setItem('shiba_outline_h', String(outlineHeight.value))
+    () => localStorage.setItem('shiba_outline_w', String(outlineWidth.value))
   )
 }
 
 function toggleOutlineFromBar() {
-  if (!showSidebar.value) {
-    showSidebar.value = true
+  if (isFormActive.value && formViewMode.value === 'design') {
+    formViewMode.value = 'split'
     outlineCollapsed.value = false
   } else {
     outlineCollapsed.value = !outlineCollapsed.value
@@ -1263,9 +1283,22 @@ function onGlobalKeydown(e: KeyboardEvent) {
 onMounted(async () => {
   document.documentElement.setAttribute('data-theme', theme.value)
   platformInfo.value = await api.getPlatformInfo()
+  if (api.isTauriEnv()) {
+    try {
+      const officialWs = await api.openOrInitOfficialShowcase()
+      workspace.value = officialWs
+      log(
+        `已自动加载官方默认示例工程：${officialWs.rootDir}（含网页风全控件窗体 frm_ShibaStudio + 9 大常用跨平台 VBA 代码库，可直接编译与实机预览）`,
+        'success'
+      )
+    } catch (err) {
+      log(`初始化本地官方示例目录失败，回退至内置预览模式: ${String(err)}`, 'warn')
+    }
+  } else {
+    log('ShibaVBA Studio 已启动。已加载官方网页风全控件示例与 9 大常用跨平台 VBA 代码库。', 'info')
+  }
   const initial = workspace.value.components.find((c) => c.kind === 'form') || workspace.value.components[0]
   if (initial) selectComponent(initial)
-  log('ShibaVBA Studio 已启动。支持 Git 模块化小文件开发、可视化窗体拖拽、ActiveX 自绘重绘与 Win/Mac 跨平台编译。', 'info')
 })
 
 watch(
@@ -1289,11 +1322,27 @@ watch(
   display: flex;
   overflow: hidden;
 }
-.sidebar-outline-pane {
+.code-workbench-pane {
+  display: flex;
+  flex-direction: row;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.monaco-pane-wrap {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.right-outline-pane {
   flex-shrink: 0;
-  min-height: 28px;
+  height: 100%;
+  min-height: 0;
   display: flex;
   overflow: hidden;
+  border-left: 1px solid var(--border);
 }
 .ai-wrap {
   flex-shrink: 0;

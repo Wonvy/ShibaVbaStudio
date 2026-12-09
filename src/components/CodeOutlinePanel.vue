@@ -1,82 +1,102 @@
 <template>
   <section class="outline-root" :class="{ collapsed }">
-    <div class="outline-head" @click="toggleCollapsed">
-      <div class="ol-head-left">
-        <span class="ol-chev">
-          <ChevronDown v-if="!collapsed" :size="13" />
-          <ChevronRight v-else :size="13" />
-        </span>
-        <ListTree :size="13" class="ol-head-ic" />
-        <span class="ol-title">代码大纲</span>
-        <span class="badge-count">{{ filteredSymbols.length }}</span>
-      </div>
+    <!-- 折叠态：右侧窄竖条（紧贴代码缩略图左侧），点击即可展开 -->
+    <button
+      v-if="collapsed"
+      type="button"
+      class="outline-rail"
+      title="展开代码大纲（位于代码缩略图左侧）"
+      @click="toggleCollapsed"
+    >
+      <ChevronLeft :size="13" class="ol-rail-chev" />
+      <ListTree :size="13" class="ol-head-ic" />
+      <span class="ol-rail-text">大纲</span>
+      <span class="ol-rail-count">{{ filteredSymbols.length }}</span>
+    </button>
 
-      <div v-if="!collapsed" class="ol-head-right" @click.stop>
-        <button
-          class="ol-filter-pill"
-          :class="{ active: macrosOnly }"
-          title="仅显示宏与过程 (Sub / Function / Property)"
-          @click="macrosOnly = !macrosOnly"
-        >
-          仅宏 ({{ macroCount }})
-        </button>
-      </div>
-    </div>
-
-    <div v-show="!collapsed" class="outline-body">
-      <div v-if="symbols.length > 8" class="ol-search-wrap">
-        <Search :size="11" class="ol-search-ic" />
-        <input v-model="query" type="text" class="ol-search" placeholder="筛选大纲节点 / 宏..." />
-      </div>
-
-      <div ref="listRef" class="ol-list">
-        <div v-if="filteredSymbols.length === 0" class="ol-empty">
-          {{ symbols.length === 0 ? '当前文件暂无可解析的代码节点' : '无匹配的宏或节点' }}
+    <template v-else>
+      <div class="outline-head">
+        <div class="ol-head-left" title="点击折叠代码大纲" @click="toggleCollapsed">
+          <ListTree :size="13" class="ol-head-ic" />
+          <span class="ol-title">代码大纲</span>
+          <span class="badge-count">{{ filteredSymbols.length }}</span>
         </div>
 
-        <div
-          v-for="sym in filteredSymbols"
-          :key="sym.id"
-          :data-sym-id="sym.id"
-          class="ol-row"
-          :class="{
-            active: sym.id === activeSymbolId,
-            hovered: sym.id === hoveredSymbolId && sym.id !== activeSymbolId,
-            macro: sym.isMacro,
-          }"
-          :title="`${sym.signature}  (L${sym.startLine}–L${sym.endLine})`"
-          @click="emit('jump', sym)"
-          @mouseenter="emit('hover', sym)"
-          @mouseleave="emit('hover', null)"
-        >
-          <span class="ol-sym-ic" :class="`k-${sym.kind}`">
-            <PlaySquare v-if="sym.kind === 'sub'" :size="13" />
-            <Braces v-else-if="sym.kind === 'function'" :size="13" />
-            <Sliders v-else-if="sym.kind === 'property'" :size="13" />
-            <Layers v-else-if="sym.kind === 'type'" :size="13" />
-            <ListOrdered v-else-if="sym.kind === 'enum'" :size="13" />
-            <Hash v-else-if="sym.kind === 'const'" :size="13" />
-            <Zap v-else-if="sym.kind === 'event'" :size="13" />
-            <Link2 v-else-if="sym.kind === 'declare'" :size="13" />
-            <Variable v-else :size="13" />
-          </span>
-
-          <span class="ol-sym-name">{{ sym.name }}</span>
-          <span class="ol-sym-kind" :class="`k-${sym.kind}`">{{ getSymbolKindLabel(sym.kind) }}</span>
-          <span class="ol-sym-line">L{{ sym.startLine }}</span>
-
+        <div class="ol-head-right" @click.stop>
           <button
-            v-if="canRunMacros && sym.isDirectlyRunnable"
-            type="button"
-            class="ol-run-btn"
-            :title="`在 Office 中运行宏 ${sym.name}()`"
-            @click.stop="emit('run-macro', sym)"
+            class="ol-filter-pill"
+            :class="{ active: macrosOnly }"
+            title="仅显示宏与过程 (Sub / Function / Property)"
+            @click="macrosOnly = !macrosOnly"
           >
-            <Play :size="11" />
+            仅宏 ({{ macroCount }})
+          </button>
+          <button
+            type="button"
+            class="ol-collapse-btn"
+            title="折叠代码大纲"
+            @click="toggleCollapsed"
+          >
+            <ChevronRight :size="13" />
           </button>
         </div>
       </div>
-    </div>
+
+      <div class="outline-body">
+        <div v-if="symbols.length > 8" class="ol-search-wrap">
+          <Search :size="11" class="ol-search-ic" />
+          <input v-model="query" type="text" class="ol-search" placeholder="筛选大纲节点 / 宏..." />
+        </div>
+
+        <div ref="listRef" class="ol-list">
+          <div v-if="filteredSymbols.length === 0" class="ol-empty">
+            {{ symbols.length === 0 ? '当前文件暂无可解析的代码节点' : '无匹配的宏或节点' }}
+          </div>
+
+          <div
+            v-for="sym in filteredSymbols"
+            :key="sym.id"
+            :data-sym-id="sym.id"
+            class="ol-row"
+            :class="{
+              active: sym.id === activeSymbolId,
+              hovered: sym.id === hoveredSymbolId && sym.id !== activeSymbolId,
+              macro: sym.isMacro,
+            }"
+            :title="`${sym.signature}  (L${sym.startLine}–L${sym.endLine})`"
+            @click="emit('jump', sym)"
+            @mouseenter="emit('hover', sym)"
+            @mouseleave="emit('hover', null)"
+          >
+            <span class="ol-sym-ic" :class="`k-${sym.kind}`">
+              <PlaySquare v-if="sym.kind === 'sub'" :size="13" />
+              <Braces v-else-if="sym.kind === 'function'" :size="13" />
+              <Sliders v-else-if="sym.kind === 'property'" :size="13" />
+              <Layers v-else-if="sym.kind === 'type'" :size="13" />
+              <ListOrdered v-else-if="sym.kind === 'enum'" :size="13" />
+              <Hash v-else-if="sym.kind === 'const'" :size="13" />
+              <Zap v-else-if="sym.kind === 'event'" :size="13" />
+              <Link2 v-else-if="sym.kind === 'declare'" :size="13" />
+              <Variable v-else :size="13" />
+            </span>
+
+            <span class="ol-sym-name">{{ sym.name }}</span>
+            <span class="ol-sym-kind" :class="`k-${sym.kind}`">{{ getSymbolKindLabel(sym.kind) }}</span>
+            <span class="ol-sym-line">L{{ sym.startLine }}</span>
+
+            <button
+              v-if="canRunMacros && sym.isDirectlyRunnable"
+              type="button"
+              class="ol-run-btn"
+              :title="`在 Office 中运行宏 ${sym.name}()`"
+              @click.stop="emit('run-macro', sym)"
+            >
+              <Play :size="11" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </template>
   </section>
 </template>
 
@@ -84,7 +104,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import {
   Braces,
-  ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Hash,
   Layers,
@@ -167,9 +187,66 @@ watch(
 }
 
 .outline-root.collapsed {
-  height: 28px !important;
+  width: 26px !important;
+  height: 100% !important;
   flex-shrink: 0;
-  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+}
+
+.outline-rail {
+  width: 100%;
+  height: 100%;
+  padding: 8px 0;
+  border: none;
+  background: var(--bg-sidebar);
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.outline-rail:hover {
+  background: var(--vsc-list-hover);
+  color: var(--text-main);
+}
+
+.ol-rail-chev {
+  opacity: 0.8;
+}
+
+.ol-rail-text {
+  writing-mode: vertical-rl;
+  font-size: 11px;
+  letter-spacing: 2px;
+  font-weight: 500;
+}
+
+.ol-rail-count {
+  font-size: 9.5px;
+  padding: 1px 4px;
+  border-radius: 99px;
+  background: var(--vsc-badge-bg);
+  color: var(--vsc-badge-fg);
+}
+
+.ol-collapse-btn {
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ol-collapse-btn:hover {
+  background: var(--vsc-list-hover);
+  color: var(--text-main);
 }
 
 .outline-head {

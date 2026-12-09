@@ -1,0 +1,1363 @@
+{
+  "name": "frm_ShibaStudio",
+  "caption": "ShibaVBA Studio — 官方网页风跨平台全控件演示项目 (Win & Mac)",
+  "width": 740,
+  "height": 520,
+  "backColor": "#F4F4F6",
+  "foreColor": "#27272A",
+  "fontName": "Microsoft YaHei UI",
+  "fontSize": 9,
+  "source": "source",
+  "controls": [
+    {
+      "name": "fraNavBar",
+      "type": "Frame",
+      "left": 0,
+      "top": 0,
+      "width": 740,
+      "height": 52,
+      "caption": "",
+      "backColor": "#1E1E24",
+      "foreColor": "#FFFFFF",
+      "backStyle": 1,
+      "borderStyle": 0,
+      "specialEffect": 0,
+      "children": [
+        {
+          "name": "lblLogoMark",
+          "type": "Label",
+          "left": 14,
+          "top": 11,
+          "width": 30,
+          "height": 30,
+          "caption": "SV",
+          "backColor": "#E39123",
+          "foreColor": "#FFFFFF",
+          "backStyle": 1,
+          "borderStyle": 0,
+          "textAlign": "center",
+          "fontSize": 10.5,
+          "fontBold": true
+        },
+        {
+          "name": "lblBrandTitle",
+          "type": "Label",
+          "left": 52,
+          "top": 9,
+          "width": 152,
+          "height": 18,
+          "caption": "ShibaVBA Studio",
+          "foreColor": "#FFFFFF",
+          "backStyle": 0,
+          "fontSize": 10.5,
+          "fontBold": true
+        },
+        {
+          "name": "lblBadgeVer",
+          "type": "Label",
+          "left": 52,
+          "top": 28,
+          "width": 154,
+          "height": 15,
+          "caption": "Official Showcase · v1.0",
+          "foreColor": "#A1A1AA",
+          "backStyle": 0,
+          "fontSize": 7.5
+        },
+        {
+          "name": "lblPillEnv",
+          "type": "Label",
+          "left": 212,
+          "top": 15,
+          "width": 116,
+          "height": 22,
+          "caption": "Win & Mac · 0 AX",
+          "backColor": "#2D2D38",
+          "foreColor": "#F5B763",
+          "borderColor": "#464654",
+          "backStyle": 1,
+          "borderStyle": 1,
+          "textAlign": "center",
+          "fontSize": 8,
+          "fontBold": true
+        },
+        {
+          "name": "txtGlobalSearch",
+          "type": "TextBox",
+          "left": 342,
+          "top": 14,
+          "width": 230,
+          "height": 24,
+          "value": "搜索组件或代码库 (如 Color / Json)...",
+          "backColor": "#FFFFFF",
+          "foreColor": "#27272A",
+          "borderColor": "#3F3F46",
+          "borderStyle": 1,
+          "controlTipText": "输入关键字按回车筛选列表或代码库"
+        },
+        {
+          "name": "btnQuickCreateCard",
+          "type": "ShibaFlatButton",
+          "left": 584,
+          "top": 11,
+          "width": 142,
+          "height": 30,
+          "caption": "✦ 生成网页卡片页",
+          "textAlign": "center",
+          "fontBold": true,
+          "controlTipText": "在当前幻灯片快速绘制一张现代 SaaS 网页风卡片",
+          "widgetProps": {
+            "role": "primary"
+          }
+        }
+      ]
+    },
+    {
+      "name": "fraSidebar",
+      "type": "Frame",
+      "left": 0,
+      "top": 52,
+      "width": 168,
+      "height": 418,
+      "caption": "",
+      "backColor": "#FFFFFF",
+      "foreColor": "#27272A",
+      "borderColor": "#E0E0E6",
+      "backStyle": 1,
+      "borderStyle": 1,
+      "specialEffect": 0,
+      "children": [
+        {
+          "name": "imgHeroBanner",
+          "type": "Image",
+          "left": 10,
+          "top": 10,
+          "width": 148,
+          "height": 48,
+          "backColor": "#1E1E24",
+          "borderColor": "#E0E0E6",
+          "borderStyle": 1,
+          "specialEffect": 0,
+          "controlTipText": "原生 MSForms Image 控件（内嵌跨平台 JPEG 品牌横幅）",
+          "pictureDataUrl": "data:image/jpeg;base64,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"
+        },
+        {
+          "name": "lblNavSection",
+          "type": "Label",
+          "left": 12,
+          "top": 68,
+          "width": 144,
+          "height": 15,
+          "caption": "WORKSPACE · 视图导航",
+          "foreColor": "#71717A",
+          "backStyle": 0,
+          "fontSize": 7.5,
+          "fontBold": true
+        },
+        {
+          "name": "btnNavOverview",
+          "type": "ShibaFlatButton",
+          "left": 10,
+          "top": 88,
+          "width": 148,
+          "height": 30,
+          "caption": "◆  仪表盘 & 视觉调优",
+          "textAlign": "center",
+          "widgetProps": {
+            "role": "primary"
+          }
+        },
+        {
+          "name": "btnNavData",
+          "type": "ShibaFlatButton",
+          "left": 10,
+          "top": 124,
+          "width": 148,
+          "height": 30,
+          "caption": "☰  数据表格 & 表单",
+          "textAlign": "center",
+          "widgetProps": {
+            "role": "secondary"
+          }
+        },
+        {
+          "name": "btnNavPlayground",
+          "type": "ShibaFlatButton",
+          "left": 10,
+          "top": 160,
+          "width": 148,
+          "height": 30,
+          "caption": "⚙  全控件 & 代码库",
+          "textAlign": "center",
+          "widgetProps": {
+            "role": "secondary"
+          }
+        },
+        {
+          "name": "fraKpiMini",
+          "type": "Frame",
+          "left": 10,
+          "top": 204,
+          "width": 148,
+          "height": 94,
+          "caption": "",
+          "backColor": "#FFFFFF",
+          "foreColor": "#27272A",
+          "borderColor": "#E0E0E6",
+          "backStyle": 1,
+          "borderStyle": 1,
+          "specialEffect": 0,
+          "children": [
+            {
+              "name": "lblKpiTitle",
+              "type": "Label",
+              "left": 10,
+              "top": 10,
+              "width": 128,
+              "height": 15,
+              "caption": "跨平台兼容评分",
+              "foreColor": "#71717A",
+              "backStyle": 0,
+              "fontSize": 8
+            },
+            {
+              "name": "lblAccentScore",
+              "type": "Label",
+              "left": 10,
+              "top": 28,
+              "width": 128,
+              "height": 28,
+              "caption": "100%",
+              "foreColor": "#E39123",
+              "backStyle": 0,
+              "fontSize": 16,
+              "fontBold": true
+            },
+            {
+              "name": "lblKpiDesc",
+              "type": "Label",
+              "left": 10,
+              "top": 58,
+              "width": 128,
+              "height": 28,
+              "caption": "19 类控件 · 9 大代码库\n0 ActiveX · Win/Mac",
+              "foreColor": "#71717A",
+              "backStyle": 0,
+              "fontSize": 7.5
+            }
+          ]
+        },
+        {
+          "name": "lblQuickCtrlCap",
+          "type": "Label",
+          "left": 12,
+          "top": 310,
+          "width": 144,
+          "height": 15,
+          "caption": "QUICK ACTIONS",
+          "foreColor": "#71717A",
+          "backStyle": 0,
+          "fontSize": 7.5,
+          "fontBold": true
+        },
+        {
+          "name": "tglCompactMode",
+          "type": "ToggleButton",
+          "left": 10,
+          "top": 330,
+          "width": 148,
+          "height": 28,
+          "caption": "紧凑预览模式",
+          "backColor": "#FFFFFF",
+          "foreColor": "#27272A",
+          "controlTipText": "MSForms ToggleButton 切换状态示例"
+        },
+        {
+          "name": "cmdRunSelfTest",
+          "type": "CommandButton",
+          "left": 10,
+          "top": 366,
+          "width": 148,
+          "height": 30,
+          "caption": "运行代码库全量自检",
+          "backColor": "#FFFFFF",
+          "foreColor": "#27272A",
+          "controlTipText": "MSForms 原生 CommandButton 示例，点击执行全部代码库测试"
+        }
+      ]
+    },
+    {
+      "name": "mpMain",
+      "type": "MultiPage",
+      "left": 180,
+      "top": 62,
+      "width": 548,
+      "height": 398,
+      "backColor": "#F4F4F6",
+      "foreColor": "#27272A",
+      "tabCaptions": [
+        "仪表盘 & 视觉调优",
+        "数据表格 & 表单录入",
+        "全控件沙箱 & 代码库"
+      ],
+      "activeTabIndex": 0,
+      "children": [
+        {
+          "name": "pgOverview",
+          "type": "Page",
+          "caption": "仪表盘 & 视觉调优",
+          "left": 0,
+          "top": 0,
+          "width": 544,
+          "height": 370,
+          "backColor": "#F4F4F6",
+          "children": [
+            {
+              "name": "fraStat1",
+              "type": "Frame",
+              "left": 8,
+              "top": 8,
+              "width": 168,
+              "height": 64,
+              "caption": "",
+              "backColor": "#FFFFFF",
+              "borderColor": "#E0E0E6",
+              "backStyle": 1,
+              "borderStyle": 1,
+              "specialEffect": 0,
+              "children": [
+                {
+                  "name": "lblStat1Cap",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 7,
+                  "width": 144,
+                  "height": 15,
+                  "caption": "全量控件覆盖",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8
+                },
+                {
+                  "name": "lblAccentStat1",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 22,
+                  "width": 144,
+                  "height": 22,
+                  "caption": "19 / 19",
+                  "foreColor": "#E39123",
+                  "backStyle": 0,
+                  "fontSize": 13,
+                  "fontBold": true
+                },
+                {
+                  "name": "lblStat1Sub",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 45,
+                  "width": 144,
+                  "height": 14,
+                  "caption": "5 Shiba自绘 + 14 MSForms",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 7.5
+                }
+              ]
+            },
+            {
+              "name": "fraStat2",
+              "type": "Frame",
+              "left": 186,
+              "top": 8,
+              "width": 168,
+              "height": 64,
+              "caption": "",
+              "backColor": "#FFFFFF",
+              "borderColor": "#E0E0E6",
+              "backStyle": 1,
+              "borderStyle": 1,
+              "specialEffect": 0,
+              "children": [
+                {
+                  "name": "lblStat2Cap",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 7,
+                  "width": 144,
+                  "height": 15,
+                  "caption": "内置常用 VBA 库",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8
+                },
+                {
+                  "name": "lblAccentStat2",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 22,
+                  "width": 144,
+                  "height": 22,
+                  "caption": "9 大模块",
+                  "foreColor": "#27272A",
+                  "backStyle": 0,
+                  "fontSize": 13,
+                  "fontBold": true
+                },
+                {
+                  "name": "lblStat2Sub",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 45,
+                  "width": 144,
+                  "height": 14,
+                  "caption": "形状/文本/颜色/JSON/HTTP",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 7.5
+                }
+              ]
+            },
+            {
+              "name": "fraStat3",
+              "type": "Frame",
+              "left": 364,
+              "top": 8,
+              "width": 168,
+              "height": 64,
+              "caption": "",
+              "backColor": "#FFFFFF",
+              "borderColor": "#E0E0E6",
+              "backStyle": 1,
+              "borderStyle": 1,
+              "specialEffect": 0,
+              "children": [
+                {
+                  "name": "lblStat3Cap",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 7,
+                  "width": 144,
+                  "height": 15,
+                  "caption": "Mac 静态兼容体检",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8
+                },
+                {
+                  "name": "lblAccentStat3",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 22,
+                  "width": 144,
+                  "height": 22,
+                  "caption": "0 Errors",
+                  "foreColor": "#059669",
+                  "backStyle": 0,
+                  "fontSize": 13,
+                  "fontBold": true
+                },
+                {
+                  "name": "lblStat3Sub",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 45,
+                  "width": 144,
+                  "height": 14,
+                  "caption": "零 WinAPI · 双端一致编译",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 7.5
+                }
+              ]
+            },
+            {
+              "name": "fraCardSliders",
+              "type": "Frame",
+              "left": 8,
+              "top": 82,
+              "width": 266,
+              "height": 276,
+              "caption": "",
+              "backColor": "#FFFFFF",
+              "borderColor": "#E0E0E6",
+              "backStyle": 1,
+              "borderStyle": 1,
+              "specialEffect": 0,
+              "children": [
+                {
+                  "name": "lblCard1Head",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 10,
+                  "width": 240,
+                  "height": 18,
+                  "caption": "视觉参数实时调优 (Shiba 自绘)",
+                  "foreColor": "#27272A",
+                  "backStyle": 0,
+                  "fontSize": 9.5,
+                  "fontBold": true
+                },
+                {
+                  "name": "lblOpacityCap",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 36,
+                  "width": 166,
+                  "height": 16,
+                  "caption": "图形填充不透明度",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8.5
+                },
+                {
+                  "name": "lblOpacityVal",
+                  "type": "Label",
+                  "left": 196,
+                  "top": 36,
+                  "width": 56,
+                  "height": 16,
+                  "caption": "85%",
+                  "foreColor": "#E39123",
+                  "backStyle": 0,
+                  "textAlign": "right",
+                  "fontSize": 8.5,
+                  "fontBold": true
+                },
+                {
+                  "name": "sdrOpacity",
+                  "type": "ShibaSlider",
+                  "left": 12,
+                  "top": 56,
+                  "width": 242,
+                  "height": 24,
+                  "widgetProps": {
+                    "min": 0,
+                    "max": 100,
+                    "value": 85,
+                    "smallChange": 5,
+                    "largeChange": 15
+                  }
+                },
+                {
+                  "name": "lblRadiusCap",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 92,
+                  "width": 166,
+                  "height": 16,
+                  "caption": "卡片圆角半径",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8.5
+                },
+                {
+                  "name": "lblRadiusVal",
+                  "type": "Label",
+                  "left": 196,
+                  "top": 92,
+                  "width": 56,
+                  "height": 16,
+                  "caption": "12 px",
+                  "foreColor": "#E39123",
+                  "backStyle": 0,
+                  "textAlign": "right",
+                  "fontSize": 8.5,
+                  "fontBold": true
+                },
+                {
+                  "name": "sdrCornerRadius",
+                  "type": "ShibaSlider",
+                  "left": 12,
+                  "top": 112,
+                  "width": 242,
+                  "height": 24,
+                  "widgetProps": {
+                    "min": 0,
+                    "max": 40,
+                    "value": 12,
+                    "smallChange": 2,
+                    "largeChange": 8
+                  }
+                },
+                {
+                  "name": "lblProgressCap",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 148,
+                  "width": 242,
+                  "height": 16,
+                  "caption": "实时综合完成度 (ShibaProgressBar)",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8.5
+                },
+                {
+                  "name": "pbBuildTask",
+                  "type": "ShibaProgressBar",
+                  "left": 12,
+                  "top": 168,
+                  "width": 242,
+                  "height": 20,
+                  "widgetProps": {
+                    "min": 0,
+                    "max": 100,
+                    "value": 85,
+                    "showText": true
+                  }
+                },
+                {
+                  "name": "swLivePreview",
+                  "type": "ShibaSwitch",
+                  "left": 12,
+                  "top": 202,
+                  "width": 242,
+                  "height": 24,
+                  "caption": "开启 PPT 选中图形实时联动",
+                  "widgetProps": {
+                    "value": true
+                  }
+                },
+                {
+                  "name": "swAutoShadow",
+                  "type": "ShibaSwitch",
+                  "left": 12,
+                  "top": 234,
+                  "width": 242,
+                  "height": 24,
+                  "caption": "网页卡片启用现代柔和阴影",
+                  "widgetProps": {
+                    "value": true
+                  }
+                }
+              ]
+            },
+            {
+              "name": "fraCardStyle",
+              "type": "Frame",
+              "left": 284,
+              "top": 82,
+              "width": 248,
+              "height": 276,
+              "caption": "",
+              "backColor": "#FFFFFF",
+              "borderColor": "#E0E0E6",
+              "backStyle": 1,
+              "borderStyle": 1,
+              "specialEffect": 0,
+              "children": [
+                {
+                  "name": "lblCard2Head",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 10,
+                  "width": 224,
+                  "height": 18,
+                  "caption": "主题配色与版式设置",
+                  "foreColor": "#27272A",
+                  "backStyle": 0,
+                  "fontSize": 9.5,
+                  "fontBold": true
+                },
+                {
+                  "name": "lblThemeCap",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 36,
+                  "width": 224,
+                  "height": 16,
+                  "caption": "网页风色板预设 (ComboBox)",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8.5
+                },
+                {
+                  "name": "cboTheme",
+                  "type": "ComboBox",
+                  "left": 12,
+                  "top": 56,
+                  "width": 224,
+                  "height": 24,
+                  "value": "小柴暖橙 (Shiba Orange)",
+                  "backColor": "#FFFFFF",
+                  "foreColor": "#27272A"
+                },
+                {
+                  "name": "lblSwatch1",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 90,
+                  "width": 52,
+                  "height": 18,
+                  "caption": "#E39123",
+                  "backColor": "#E39123",
+                  "foreColor": "#FFFFFF",
+                  "backStyle": 1,
+                  "textAlign": "center",
+                  "fontSize": 7.5
+                },
+                {
+                  "name": "lblSwatch2",
+                  "type": "Label",
+                  "left": 69,
+                  "top": 90,
+                  "width": 52,
+                  "height": 18,
+                  "caption": "#1E1E24",
+                  "backColor": "#1E1E24",
+                  "foreColor": "#FFFFFF",
+                  "backStyle": 1,
+                  "textAlign": "center",
+                  "fontSize": 7.5
+                },
+                {
+                  "name": "lblSwatch3",
+                  "type": "Label",
+                  "left": 126,
+                  "top": 90,
+                  "width": 52,
+                  "height": 18,
+                  "caption": "#10B981",
+                  "backColor": "#10B981",
+                  "foreColor": "#FFFFFF",
+                  "backStyle": 1,
+                  "textAlign": "center",
+                  "fontSize": 7.5
+                },
+                {
+                  "name": "lblSwatch4",
+                  "type": "Label",
+                  "left": 183,
+                  "top": 90,
+                  "width": 53,
+                  "height": 18,
+                  "caption": "#007ACC",
+                  "backColor": "#007ACC",
+                  "foreColor": "#FFFFFF",
+                  "backStyle": 1,
+                  "textAlign": "center",
+                  "fontSize": 7.5
+                },
+                {
+                  "name": "lblAlignModeCap",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 120,
+                  "width": 224,
+                  "height": 16,
+                  "caption": "排版对齐模式 (OptionButton)",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8.5
+                },
+                {
+                  "name": "optAlignLeft",
+                  "type": "OptionButton",
+                  "left": 12,
+                  "top": 140,
+                  "width": 108,
+                  "height": 20,
+                  "caption": "左对齐网格",
+                  "value": "1",
+                  "groupName": "AlignMode",
+                  "backStyle": 0
+                },
+                {
+                  "name": "optAlignCenter",
+                  "type": "OptionButton",
+                  "left": 124,
+                  "top": 140,
+                  "width": 112,
+                  "height": 20,
+                  "caption": "居中卡片流",
+                  "value": "0",
+                  "groupName": "AlignMode",
+                  "backStyle": 0
+                },
+                {
+                  "name": "optAlignGrid",
+                  "type": "OptionButton",
+                  "left": 12,
+                  "top": 164,
+                  "width": 220,
+                  "height": 20,
+                  "caption": "双栏等分布局 (SaaS Bento)",
+                  "value": "0",
+                  "groupName": "AlignMode",
+                  "backStyle": 0
+                },
+                {
+                  "name": "lblFeatureCap",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 194,
+                  "width": 224,
+                  "height": 16,
+                  "caption": "批处理增强选项 (CheckBox)",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8.5
+                },
+                {
+                  "name": "chkSyncFont",
+                  "type": "CheckBox",
+                  "left": 12,
+                  "top": 214,
+                  "width": 224,
+                  "height": 20,
+                  "caption": "自动映射 Win/Mac 中文字体",
+                  "value": "1",
+                  "backStyle": 0
+                },
+                {
+                  "name": "chkKeepRatio",
+                  "type": "CheckBox",
+                  "left": 12,
+                  "top": 236,
+                  "width": 224,
+                  "height": 20,
+                  "caption": "等比缩放并保留原圆角",
+                  "value": "1",
+                  "backStyle": 0
+                },
+                {
+                  "name": "chkExportLog",
+                  "type": "CheckBox",
+                  "left": 12,
+                  "top": 256,
+                  "width": 224,
+                  "height": 18,
+                  "caption": "输出操作日志到临时目录",
+                  "value": "0",
+                  "backStyle": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "pgData",
+          "type": "Page",
+          "caption": "数据表格 & 表单录入",
+          "left": 0,
+          "top": 0,
+          "width": 544,
+          "height": 370,
+          "backColor": "#F4F4F6",
+          "children": [
+            {
+              "name": "fraCardListView",
+              "type": "Frame",
+              "left": 8,
+              "top": 8,
+              "width": 524,
+              "height": 198,
+              "caption": "",
+              "backColor": "#FFFFFF",
+              "borderColor": "#E0E0E6",
+              "backStyle": 1,
+              "borderStyle": 1,
+              "specialEffect": 0,
+              "children": [
+                {
+                  "name": "lblLvTitle",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 10,
+                  "width": 360,
+                  "height": 18,
+                  "caption": "ShibaListView 跨平台多列表格（替代 ActiveX ListView）",
+                  "foreColor": "#27272A",
+                  "backStyle": 0,
+                  "fontSize": 9.5,
+                  "fontBold": true
+                },
+                {
+                  "name": "lblBadgeLvCount",
+                  "type": "Label",
+                  "left": 432,
+                  "top": 9,
+                  "width": 80,
+                  "height": 18,
+                  "caption": "共 6 个库",
+                  "backColor": "#FFF6EB",
+                  "foreColor": "#B86B0A",
+                  "backStyle": 1,
+                  "textAlign": "center",
+                  "fontSize": 7.5,
+                  "fontBold": true
+                },
+                {
+                  "name": "lvLayers",
+                  "type": "ShibaListView",
+                  "left": 12,
+                  "top": 34,
+                  "width": 500,
+                  "height": 118,
+                  "widgetProps": {
+                    "columns": "序号:44,代码库模块:158,分类:94,跨平台状态:136",
+                    "checkboxes": true
+                  }
+                },
+                {
+                  "name": "btnAddLayer",
+                  "type": "ShibaFlatButton",
+                  "left": 12,
+                  "top": 160,
+                  "width": 102,
+                  "height": 28,
+                  "caption": "+ 新增条目",
+                  "textAlign": "center",
+                  "widgetProps": {
+                    "role": "primary"
+                  }
+                },
+                {
+                  "name": "btnToggleCheck",
+                  "type": "ShibaFlatButton",
+                  "left": 122,
+                  "top": 160,
+                  "width": 108,
+                  "height": 28,
+                  "caption": "切换勾选状态",
+                  "textAlign": "center",
+                  "widgetProps": {
+                    "role": "secondary"
+                  }
+                },
+                {
+                  "name": "btnDeleteLayer",
+                  "type": "ShibaFlatButton",
+                  "left": 238,
+                  "top": 160,
+                  "width": 96,
+                  "height": 28,
+                  "caption": "删除选中行",
+                  "textAlign": "center",
+                  "widgetProps": {
+                    "role": "danger"
+                  }
+                },
+                {
+                  "name": "lblLvSelectedInfo",
+                  "type": "Label",
+                  "left": 344,
+                  "top": 166,
+                  "width": 168,
+                  "height": 18,
+                  "caption": "点击任意行查看详情",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "textAlign": "right",
+                  "fontSize": 8
+                }
+              ]
+            },
+            {
+              "name": "fraCardForm",
+              "type": "Frame",
+              "left": 8,
+              "top": 214,
+              "width": 524,
+              "height": 144,
+              "caption": "",
+              "backColor": "#FFFFFF",
+              "borderColor": "#E0E0E6",
+              "backStyle": 1,
+              "borderStyle": 1,
+              "specialEffect": 0,
+              "children": [
+                {
+                  "name": "lblCardTitleCap",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 10,
+                  "width": 290,
+                  "height": 16,
+                  "caption": "卡片标题 (单行 TextBox)",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8.5
+                },
+                {
+                  "name": "txtCardTitle",
+                  "type": "TextBox",
+                  "left": 12,
+                  "top": 28,
+                  "width": 306,
+                  "height": 24,
+                  "value": "ShibaVBA 2027 跨平台插件架构",
+                  "backColor": "#FFFFFF",
+                  "foreColor": "#27272A"
+                },
+                {
+                  "name": "lblCardBodyCap",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 58,
+                  "width": 290,
+                  "height": 16,
+                  "caption": "卡片说明文案 (多行 TextBox)",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8.5
+                },
+                {
+                  "name": "txtCardBody",
+                  "type": "TextBox",
+                  "left": 12,
+                  "top": 76,
+                  "width": 306,
+                  "height": 56,
+                  "multiLine": true,
+                  "wordWrap": true,
+                  "value": "Git 模块化小文件源码管理，内置 9 大常用 VBA 跨平台代码库与 19 类全量控件示范。",
+                  "backColor": "#FFFFFF",
+                  "foreColor": "#27272A"
+                },
+                {
+                  "name": "lblPresetCap",
+                  "type": "Label",
+                  "left": 332,
+                  "top": 10,
+                  "width": 180,
+                  "height": 16,
+                  "caption": "网页卡片版式预设 (ListBox)",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8.5
+                },
+                {
+                  "name": "lstPresets",
+                  "type": "ListBox",
+                  "left": 332,
+                  "top": 28,
+                  "width": 180,
+                  "height": 104,
+                  "value": "SaaS 数据看板卡片",
+                  "backColor": "#FFFFFF",
+                  "foreColor": "#27272A"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "pgControls",
+          "type": "Page",
+          "caption": "全控件沙箱 & 代码库",
+          "left": 0,
+          "top": 0,
+          "width": 544,
+          "height": 370,
+          "backColor": "#F4F4F6",
+          "children": [
+            {
+              "name": "fraCardNative",
+              "type": "Frame",
+              "left": 8,
+              "top": 8,
+              "width": 524,
+              "height": 164,
+              "caption": "",
+              "backColor": "#FFFFFF",
+              "borderColor": "#E0E0E6",
+              "backStyle": 1,
+              "borderStyle": 1,
+              "specialEffect": 0,
+              "children": [
+                {
+                  "name": "lblNativeTitle",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 10,
+                  "width": 440,
+                  "height": 18,
+                  "caption": "MSForms 交互控件沙箱 (TabStrip / SpinButton / ScrollBar / 掩码框)",
+                  "foreColor": "#27272A",
+                  "backStyle": 0,
+                  "fontSize": 9.5,
+                  "fontBold": true
+                },
+                {
+                  "name": "tsFilter",
+                  "type": "TabStrip",
+                  "left": 12,
+                  "top": 34,
+                  "width": 500,
+                  "height": 30,
+                  "tabCaptions": [
+                    "全部代码库",
+                    "PPT 形状 & 文本",
+                    "颜色 & 字符串 & 数组",
+                    "JSON & HTTP & 文件IO"
+                  ],
+                  "activeTabIndex": 0
+                },
+                {
+                  "name": "lblFontSizeCap",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 80,
+                  "width": 98,
+                  "height": 18,
+                  "caption": "标题字号 (Spin)：",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8.5
+                },
+                {
+                  "name": "txtFontSize",
+                  "type": "TextBox",
+                  "left": 112,
+                  "top": 77,
+                  "width": 54,
+                  "height": 24,
+                  "value": "16",
+                  "textAlign": "center",
+                  "backColor": "#FFFFFF",
+                  "foreColor": "#27272A"
+                },
+                {
+                  "name": "spnFontSize",
+                  "type": "SpinButton",
+                  "left": 168,
+                  "top": 77,
+                  "width": 20,
+                  "height": 24,
+                  "orientation": 0,
+                  "controlTipText": "点击上下微调标题字号 (8pt - 48pt)"
+                },
+                {
+                  "name": "lblPwdCap",
+                  "type": "Label",
+                  "left": 208,
+                  "top": 80,
+                  "width": 98,
+                  "height": 18,
+                  "caption": "API 令牌 (掩码)：",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8.5
+                },
+                {
+                  "name": "txtApiToken",
+                  "type": "TextBox",
+                  "left": 308,
+                  "top": 77,
+                  "width": 204,
+                  "height": 24,
+                  "value": "shiba-demo-token",
+                  "passwordChar": "*",
+                  "backColor": "#FFFFFF",
+                  "foreColor": "#27272A"
+                },
+                {
+                  "name": "lblZoomCap",
+                  "type": "Label",
+                  "left": 12,
+                  "top": 120,
+                  "width": 134,
+                  "height": 18,
+                  "caption": "画布缩放 (ScrollBar)：",
+                  "foreColor": "#71717A",
+                  "backStyle": 0,
+                  "fontSize": 8.5
+                },
+                {
+                  "name": "scrCanvasZoom",
+                  "type": "ScrollBar",
+                  "left": 150,
+                  "top": 119,
+                  "width": 296,
+                  "height": 20,
+                  "orientation": 1
+                },
+                {
+                  "name": "lblZoomVal",
+                  "type": "Label",
+                  "left": 452,
+                  "top": 120,
+                  "width": 60,
+                  "height": 18,
+                  "caption": "100%",
+                  "foreColor": "#E39123",
+                  "backStyle": 0,
+                  "textAlign": "right",
+                  "fontSize": 9,
+                  "fontBold": true
+                }
+              ]
+            },
+            {
+              "name": "fraCardLibPreview",
+              "type": "Frame",
+              "left": 8,
+              "top": 180,
+              "width": 524,
+              "height": 178,
+              "caption": "内置常用 VBA 代码库在线演练终端",
+              "backColor": "#FFFFFF",
+              "foreColor": "#71717A",
+              "borderColor": "#E0E0E6",
+              "backStyle": 1,
+              "borderStyle": 1,
+              "specialEffect": 0,
+              "children": [
+                {
+                  "name": "txtLibConsole",
+                  "type": "TextBox",
+                  "left": 12,
+                  "top": 20,
+                  "width": 500,
+                  "height": 112,
+                  "multiLine": true,
+                  "wordWrap": true,
+                  "value": "[ShibaLib] 点击下方按钮可直接调用内置 Color / String / Array / JSON / Timer / FileIO 跨平台代码库并查看结果。",
+                  "backColor": "#FAFAFC",
+                  "foreColor": "#27272A"
+                },
+                {
+                  "name": "btnDemoLibColor",
+                  "type": "ShibaFlatButton",
+                  "left": 12,
+                  "top": 139,
+                  "width": 126,
+                  "height": 28,
+                  "caption": "测试 Color / HSL",
+                  "textAlign": "center",
+                  "widgetProps": {
+                    "role": "primary"
+                  }
+                },
+                {
+                  "name": "btnDemoLibJson",
+                  "type": "ShibaFlatButton",
+                  "left": 146,
+                  "top": 139,
+                  "width": 132,
+                  "height": 28,
+                  "caption": "测试 String / Array",
+                  "textAlign": "center",
+                  "widgetProps": {
+                    "role": "secondary"
+                  }
+                },
+                {
+                  "name": "btnDemoLibFile",
+                  "type": "ShibaFlatButton",
+                  "left": 286,
+                  "top": 139,
+                  "width": 122,
+                  "height": 28,
+                  "caption": "测试 JSON / Timer",
+                  "textAlign": "center",
+                  "widgetProps": {
+                    "role": "secondary"
+                  }
+                },
+                {
+                  "name": "btnClearConsole",
+                  "type": "ShibaFlatButton",
+                  "left": 416,
+                  "top": 139,
+                  "width": 96,
+                  "height": 28,
+                  "caption": "清空输出",
+                  "textAlign": "center",
+                  "widgetProps": {
+                    "role": "danger"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "fraFooter",
+      "type": "Frame",
+      "left": 0,
+      "top": 470,
+      "width": 740,
+      "height": 50,
+      "caption": "",
+      "backColor": "#FFFFFF",
+      "foreColor": "#27272A",
+      "borderColor": "#E0E0E6",
+      "backStyle": 1,
+      "borderStyle": 1,
+      "specialEffect": 0,
+      "children": [
+        {
+          "name": "lblPillStatus",
+          "type": "Label",
+          "left": 14,
+          "top": 15,
+          "width": 74,
+          "height": 20,
+          "caption": "● READY",
+          "backColor": "#ECFDF5",
+          "foreColor": "#059669",
+          "backStyle": 1,
+          "textAlign": "center",
+          "fontSize": 7.5,
+          "fontBold": true
+        },
+        {
+          "name": "lblStatusMsg",
+          "type": "Label",
+          "left": 96,
+          "top": 16,
+          "width": 304,
+          "height": 18,
+          "caption": "就绪 · 19 类控件与 9 大跨平台 VBA 代码库已加载",
+          "foreColor": "#71717A",
+          "backStyle": 0,
+          "fontSize": 8.5
+        },
+        {
+          "name": "btnResetAll",
+          "type": "ShibaFlatButton",
+          "left": 412,
+          "top": 10,
+          "width": 84,
+          "height": 30,
+          "caption": "重置参数",
+          "textAlign": "center",
+          "widgetProps": {
+            "role": "danger"
+          }
+        },
+        {
+          "name": "btnClose",
+          "type": "ShibaFlatButton",
+          "left": 504,
+          "top": 10,
+          "width": 86,
+          "height": 30,
+          "caption": "关闭窗口",
+          "textAlign": "center",
+          "widgetProps": {
+            "role": "secondary"
+          }
+        },
+        {
+          "name": "btnApplyAll",
+          "type": "ShibaFlatButton",
+          "left": 598,
+          "top": 10,
+          "width": 128,
+          "height": 30,
+          "caption": "应用到当前幻灯片",
+          "textAlign": "center",
+          "fontBold": true,
+          "widgetProps": {
+            "role": "primary"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -21,6 +21,23 @@ pub fn init_new_workspace(dir: String, name: String, host: HostApp) -> Result<Wo
 }
 
 #[tauri::command]
+pub fn open_or_init_official_showcase(app: tauri::AppHandle) -> Result<WorkspaceState, String> {
+    use tauri::Manager;
+    let base_dir = app
+        .path()
+        .document_dir()
+        .or_else(|_| app.path().app_local_data_dir())
+        .map_err(|e| e.to_string())?;
+    let showcase_dir = base_dir.join("ShibaVBAStudio").join("OfficialShowcase");
+    if showcase_dir.join("shiba.project.json").exists() {
+        workspace::sync::load_workspace(&showcase_dir).map_err(|e| e.to_string())
+    } else {
+        workspace::sync::init_new_workspace(&showcase_dir, "ShibaOfficialShowcase", HostApp::PowerPoint)
+            .map_err(|e| e.to_string())
+    }
+}
+
+#[tauri::command]
 pub fn unpack_package(
     package_path: String,
     output_dir: String,

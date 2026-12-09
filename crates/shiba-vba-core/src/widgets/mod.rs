@@ -377,16 +377,24 @@ pub fn weave_form_widget_bindings(code: &str, usage: &FormWidgetUsage) -> String
 
     let mut out = code.replace("\r\n", "\n").replace('\r', "\n");
 
+    // Helper: check if a token appears on any non-comment code line
+    let has_code_token = |src: &str, token: &str| -> bool {
+        src.lines().any(|line| {
+            let trimmed = line.trim_start();
+            !trimmed.starts_with('\'') && trimmed.contains(token)
+        })
+    };
+
     // 1. Insert missing declarations after Option statements
     let mut decls_to_add = Vec::new();
-    if usage.need_ui && !out.contains("mShibaUI") {
+    if usage.need_ui && !has_code_token(&out, "mShibaUI") {
         decls_to_add.push("Private mShibaUI As cls_ShibaFormHost ' [ShibaIDE]".to_string());
     }
     for d in &usage.decls {
         // Extract variable name from `Public WithEvents <name> As ...`
         if let Some(var_name) = d.split_whitespace().nth(2) {
-            let re = Regex::new(&format!(r"(?i)\bWithEvents\s+{}\b", regex::escape(var_name))).unwrap();
-            if !re.is_match(&out) {
+            let re = Regex::new(&format!(r"(?i)^\s*(?:Public|Private)?\s*WithEvents\s+{}\b", regex::escape(var_name))).unwrap();
+            if !out.lines().any(|l| re.is_match(l)) {
                 decls_to_add.push(d.clone());
             }
         }
@@ -397,13 +405,13 @@ pub fn weave_form_widget_bindings(code: &str, usage: &FormWidgetUsage) -> String
 
     // 2. Insert missing initialization calls inside UserForm_Initialize
     let mut inits_to_add = Vec::new();
-    if usage.need_ui && !out.contains("ShibaUI_Attach") {
+    if usage.need_ui && !has_code_token(&out, "ShibaUI_Attach") {
         inits_to_add.push("    Set mShibaUI = ShibaUI_Attach(Me) ' [ShibaIDE]".to_string());
     }
     for init_line in &usage.inits {
         if let Some(var_name) = init_line.split_whitespace().nth(1) {
             let marker = format!("Set {} =", var_name);
-            if !out.contains(&marker) {
+            if !has_code_token(&out, &marker) {
                 inits_to_add.push(init_line.clone());
             }
         }

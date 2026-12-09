@@ -428,12 +428,24 @@ const flatBtnStyle = computed(() => {
   return { backgroundColor: '#FFFFFF', color: '#27272A', borderColor: '#E0E0E6' }
 })
 
-const labelStyle = computed(() => ({
-  color: props.control.foreColor || '#27272A',
-  backgroundColor: props.control.backStyle === 1 && props.control.backColor ? props.control.backColor : 'transparent',
-  border: props.control.borderStyle === 1 ? `1px solid ${props.control.borderColor || '#D4D4D8'}` : 'none',
-  textAlign: (props.control.textAlign as 'left' | 'center' | 'right') || 'left',
-}))
+const labelStyle = computed(() => {
+  const isPill = props.control.backStyle === 1 && props.control.textAlign === 'center'
+  return {
+    color: props.control.foreColor || '#27272A',
+    backgroundColor: props.control.backStyle === 1 && props.control.backColor ? props.control.backColor : 'transparent',
+    border: props.control.borderStyle === 1 ? `1px solid ${props.control.borderColor || '#D4D4D8'}` : 'none',
+    textAlign: (props.control.textAlign as 'left' | 'center' | 'right') || 'left',
+    ...(isPill
+      ? {
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderRadius: '3px',
+          padding: '0 4px',
+        }
+      : {}),
+  }
+})
 
 const buttonStyle = computed(() => {
   if (props.skinMode === 'shiba') {
@@ -460,10 +472,18 @@ const checkStyle = computed(() => ({
   backgroundColor: props.control.backStyle === 1 && props.control.backColor ? props.control.backColor : 'transparent',
 }))
 
-const frameStyle = computed(() => ({
-  color: props.control.foreColor || '#27272A',
-  backgroundColor: props.control.backColor || (props.skinMode === 'shiba' ? '#FFFFFF' : props.formBackColor || '#F0F0F0'),
-}))
+const frameStyle = computed(() => {
+  const borderless = props.control.type === 'Frame' && props.control.borderStyle === 0 && !props.control.caption
+  return {
+    color: props.control.foreColor || '#27272A',
+    backgroundColor: props.control.backColor || (props.skinMode === 'shiba' ? '#FFFFFF' : props.formBackColor || '#F0F0F0'),
+    ...(borderless
+      ? { border: 'none', borderRadius: '0' }
+      : props.control.borderColor
+      ? { borderColor: props.control.borderColor }
+      : {}),
+  }
+})
 
 const frameLegendStyle = computed(() => ({
   color: props.control.foreColor || '#71717A',
@@ -740,7 +760,7 @@ const onContainerDrop = (e: DragEvent) => {
 .is-interactive .dc-shiba-btn:hover { filter: brightness(0.95); cursor: pointer; }
 
 /* Native MSForms Controls */
-.dc-label { width: 100%; height: 100%; overflow: hidden; padding: 1px 2px; }
+.dc-label { width: 100%; height: 100%; overflow: hidden; padding: 1px 2px; white-space: pre-line; }
 .dc-button {
   width: 100%;
   height: 100%;

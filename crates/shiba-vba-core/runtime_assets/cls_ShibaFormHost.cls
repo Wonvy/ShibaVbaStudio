@@ -235,10 +235,20 @@ Private Sub StyleLabel(ByVal lbl As MSForms.Label, ByVal origBg As Long, ByVal o
     ' 0. 跳过由本引擎动态生成的三层扁平按钮子层（__sbbg_* / __sbtx_*）
     If Left$(n, 4) = "__sb" Then Exit Sub
 
-    ' 0b. 构建期由 CommandButton 转换而来的纯扁平按钮 -> 挂载三层精确垂直居中扁平按钮
+    ' 0b. 构建期由 CommandButton / ShibaFlatButton 转换而来的纯扁平按钮 -> 挂载三层精确垂直居中扁平按钮
     If ShibaUI_IsConvertedFlatButton(lbl) Then
         Dim flatRole As Long
-        flatRole = ShibaUI_ClassifyButtonRole(lbl.Name, lbl.Caption, origBg)
+        Dim tagRole As String
+        tagRole = LCase$(Trim$(Mid$(CStr(lbl.Tag), 12)))
+        If tagRole = "primary" Then
+            flatRole = SHIBA_ROLE_PRIMARY
+        ElseIf tagRole = "danger" Then
+            flatRole = SHIBA_ROLE_DANGER
+        ElseIf tagRole = "secondary" Then
+            flatRole = SHIBA_ROLE_SECONDARY
+        Else
+            flatRole = ShibaUI_ClassifyButtonRole(lbl.Name, lbl.Caption, origBg)
+        End If
         ShibaUI_ApplyFont lbl
 
         Dim flatHandler As cls_ShibaBtn
@@ -257,13 +267,19 @@ Private Sub StyleLabel(ByVal lbl As MSForms.Label, ByVal origBg As Long, ByVal o
         Exit Sub
     End If
 
-    ' 2. 主题色预览块 / 字体预览 / 幻灯片比例示意块：仅做扁平去阴影，不改其业务颜色
+    ' 2. 主题色预览块 / 字体预览 / 幻灯片比例示意块 / 网页风徽章与 Logo 胶囊：保留自身配色
     If InStr(1, n, "uithemecolor", vbTextCompare) > 0 _
        Or InStr(1, n, "fonttest", vbTextCompare) > 0 _
-       Or Left$(n, 11) = "label_slide" Then
+       Or Left$(n, 11) = "label_slide" _
+       Or Left$(n, 8) = "lblbadge" _
+       Or Left$(n, 7) = "lbllogo" _
+       Or Left$(n, 7) = "lblpill" _
+       Or Left$(n, 7) = "lblchip" _
+       Or Left$(n, 9) = "lblswatch" _
+       Or Left$(n, 9) = "lblaccent" Then
+        ShibaUI_ApplyFont lbl
         lbl.SpecialEffect = fmSpecialEffectFlat
-        lbl.BorderStyle = fmBorderStyleSingle
-        lbl.BorderColor = ShibaUI_BorderColor()
+        HookResetControl lbl
         Exit Sub
     End If
 
@@ -308,13 +324,19 @@ Private Sub StyleLabel(ByVal lbl As MSForms.Label, ByVal origBg As Long, ByVal o
         End If
     End If
 
-    ' 保留红色警告字；旧 #0078D7 蓝字改小柴橙；其余自适应深浅表面
-    If origFg = vbRed Or origFg = RGB(255, 0, 0) Then
+    ' 保留红色警告字、品牌橙、次要灰、强调绿；旧 #0078D7 蓝字改小柴橙；其余自适应深浅表面
+    If origFg = vbRed Or origFg = RGB(255, 0, 0) Or origFg = CLR_DANGER_FG Then
         lbl.ForeColor = CLR_DANGER_FG
     ElseIf ShibaUI_IsOldWinBlue(origFg) Then
         lbl.ForeColor = CLR_PRIMARY
+    ElseIf origFg = CLR_PRIMARY Or origFg = CLR_PRIMARY_TEXT Or origFg = CLR_LIGHT_MUTED Then
+        lbl.ForeColor = origFg
     ElseIf onDarkSurface Then
-        lbl.ForeColor = CLR_WHITE
+        If origFg = CLR_DARK_MUTED Then
+            lbl.ForeColor = CLR_DARK_MUTED
+        Else
+            lbl.ForeColor = CLR_WHITE
+        End If
     Else
         lbl.ForeColor = ShibaUI_FgColor()
     End If
@@ -340,10 +362,14 @@ Private Function StyleFrame(ByVal fra As MSForms.Frame, ByVal origBg As Long) As
         Exit Function
     End If
 
-    ' 原本是深黑标题栏的 Frame（如 frm_SuperStyle.Frame4）→ 改为高级深炭黑
-    If origBg = RGB(0, 0, 0) And Len(Trim$(fra.Caption)) = 0 Then
+    ' 原本是深黑或深色表面的无标题导航/侧边栏 Frame → 保持高级深色面板并让子文字自动反白
+    If (origBg = RGB(0, 0, 0) Or ShibaUI_IsDarkSurface(origBg)) And Len(Trim$(fra.Caption)) = 0 Then
         fra.BorderStyle = fmBorderStyleNone
-        fra.BackColor = CLR_LIGHT_DARKBAR
+        If origBg = RGB(0, 0, 0) Then
+            fra.BackColor = CLR_LIGHT_DARKBAR
+        Else
+            fra.BackColor = origBg
+        End If
         fra.ForeColor = CLR_WHITE
         HookResetControl fra
         StyleFrame = True
@@ -361,12 +387,21 @@ Private Function StyleFrame(ByVal fra As MSForms.Frame, ByVal origBg As Long) As
         Exit Function
     End If
 
+    Dim origBorder As Long
+    origBorder = fra.BorderStyle
+
     If Len(Trim$(fra.Caption)) = 0 Then
-        ' 无标题容器 Frame：无多余框线，干净卡片面
-        fra.BorderStyle = fmBorderStyleNone
+        ' 无标题容器 Frame：若原本是带 1px 细框的纯白网页风卡片，保留柔和细边框
         If origBg = CLR_WHITE Then
             fra.BackColor = ShibaUI_CardColor()
+            If origBorder = fmBorderStyleSingle Then
+                fra.BorderStyle = fmBorderStyleSingle
+                fra.BorderColor = ShibaUI_BorderColor()
+            Else
+                fra.BorderStyle = fmBorderStyleNone
+            End If
         Else
+            fra.BorderStyle = fmBorderStyleNone
             fra.BackColor = ShibaUI_BgColor()
         End If
     Else

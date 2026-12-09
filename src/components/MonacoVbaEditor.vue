@@ -20,6 +20,13 @@ export interface SelectionInfo {
   endLine: number
 }
 
+export interface ScrollMetrics {
+  scrollTop: number
+  scrollHeight: number
+  viewportHeight: number
+  lineHeight: number
+}
+
 const props = defineProps<{
   modelValue: string
   language?: string
@@ -36,6 +43,7 @@ const emit = defineEmits<{
   (e: 'selection-change', sel: SelectionInfo): void
   (e: 'hover-line', line: number | null): void
   (e: 'run-selection'): void
+  (e: 'scroll-metrics', metrics: ScrollMetrics): void
 }>()
 
 const containerRef = ref<HTMLElement | null>(null)
@@ -114,7 +122,23 @@ function getSelectedText(): string {
   return model.getValueInRange(sel)
 }
 
-defineExpose({ revealLine, getSelectedText })
+function emitScrollMetrics() {
+  if (!editor) return
+  const layout = editor.getLayoutInfo()
+  emit('scroll-metrics', {
+    scrollTop: editor.getScrollTop(),
+    scrollHeight: editor.getScrollHeight(),
+    viewportHeight: layout.height,
+    lineHeight: 20,
+  })
+}
+
+function setScrollTop(top: number) {
+  if (!editor) return
+  editor.setScrollTop(Math.max(0, top))
+}
+
+defineExpose({ revealLine, getSelectedText, setScrollTop })
 
 onMounted(() => {
   registerVbaLanguage()
@@ -128,7 +152,7 @@ onMounted(() => {
     fontFamily: '"Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, Menlo, monospace',
     fontSize: 13,
     lineHeight: 20,
-    minimap: { enabled: true },
+    minimap: { enabled: false },
     smoothScrolling: true,
     scrollBeyondLastLine: false,
     tabSize: 4,
@@ -142,6 +166,15 @@ onMounted(() => {
   editor.onDidChangeModelContent(() => {
     if (syncingFromProp || !editor) return
     emit('update:modelValue', editor.getValue())
+    emitScrollMetrics()
+  })
+
+  editor.onDidScrollChange(() => {
+    emitScrollMetrics()
+  })
+
+  editor.onDidLayoutChange(() => {
+    emitScrollMetrics()
   })
 
   editor.onDidChangeCursorPosition((e) => {
@@ -193,6 +226,7 @@ onMounted(() => {
 
   applyDiagnostics()
   applyHighlightedRange()
+  emitScrollMetrics()
 })
 
 watch(
@@ -205,6 +239,7 @@ watch(
     syncingFromProp = false
     applyDiagnostics()
     applyHighlightedRange()
+    emitScrollMetrics()
   }
 )
 
