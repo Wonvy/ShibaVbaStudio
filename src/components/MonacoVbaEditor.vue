@@ -7,6 +7,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as monaco from 'monaco-editor'
 import type { DiagnosticItem } from '../types/ide'
 import { registerVbaLanguage } from '../utils/vbaMonaco'
+import { editorPrefs } from '../utils/editorPrefs'
 
 export interface HighlightRange {
   startLine: number
@@ -44,7 +45,23 @@ const emit = defineEmits<{
   (e: 'hover-line', line: number | null): void
   (e: 'run-selection'): void
   (e: 'scroll-metrics', metrics: ScrollMetrics): void
+  (e: 'show-help', word: string | null): void
 }>()
+
+/** 取光标处的单词（包含 `Debug.Print` 这类带点号的成员访问时返回最后一段） */
+function getWordAtCursor(): string | null {
+  if (!editor) return null
+  const model = editor.getModel()
+  const pos = editor.getPosition()
+  if (!model || !pos) return null
+  const sel = editor.getSelection()
+  if (sel && !sel.isEmpty() && sel.startLineNumber === sel.endLineNumber) {
+    const text = model.getValueInRange(sel).trim()
+    if (/^[\w.$一-鿿 ]{1,60}$/.test(text)) return text
+  }
+  const w = model.getWordAtPosition(pos)
+  return w ? w.word : null
+}
 
 const containerRef = ref<HTMLElement | null>(null)
 let editor: monaco.editor.IStandaloneCodeEditor | null = null
@@ -87,23 +104,28 @@ function applyHighlightedRange() {
   const maxLine = model.getLineCount()
   const s = Math.max(1, Math.min(maxLine, rng.startLine))
   const e = Math.max(s, Math.min(maxLine, rng.endLine))
+  // 默认只在行号左侧画一条细竖线，代码背景保持不变；
+  // 仅当用户在设置中开启「悬停时高亮代码块」时才给整段加底色。
+  const withBlock = editorPrefs.hoverHighlightBlock
   const decos: monaco.editor.IModelDeltaDecoration[] = [
     {
       range: new monaco.Range(s, 1, e, 1),
       options: {
         isWholeLine: true,
-        className: rng.isHover ? 'vsc-macro-body-hover' : 'vsc-macro-body-active',
+        className: withBlock ? (rng.isHover ? 'vsc-macro-body-hover' : 'vsc-macro-body-active') : undefined,
         linesDecorationsClassName: rng.isHover ? 'vsc-macro-gutter-hover' : 'vsc-macro-gutter-active',
       },
     },
-    {
+  ]
+  if (withBlock) {
+    decos.push({
       range: new monaco.Range(s, 1, s, 1),
       options: {
         isWholeLine: true,
         className: rng.isHover ? 'vsc-macro-head-hover' : 'vsc-macro-head-active',
       },
-    },
-  ]
+    })
+  }
   macroDecorations.set(decos)
 }
 
@@ -138,7 +160,16 @@ function setScrollTop(top: number) {
   editor.setScrollTop(Math.max(0, top))
 }
 
-defineExpose({ revealLine, getSelectedText, setScrollTop })
+/** 在光标处插入文本（帮助面板“插入示例”） */
+function insertText(text: string) {
+  if (!editor) return
+  const sel = editor.getSelection()
+  if (!sel) return
+  editor.executeEdits('shiba-help', [{ range: sel, text, forceMoveMarkers: true }])
+  editor.focus()
+}
+
+defineExpose({ revealLine, getSelectedText, setScrollTop, insertText })
 
 onMounted(() => {
   registerVbaLanguage()
@@ -224,6 +255,18 @@ onMounted(() => {
     },
   })
 
+  // F1：在右侧帮助面板查看光标处函数的帮助（命令面板改到 Ctrl+Shift+P）
+  editor.addAction({
+    id: 'shiba.showHelpForWord',
+    label: 'ShibaVBA: 查看帮助 (F1)',
+    keybindings: [monaco.KeyCode.F1],
+    contextMenuGroupId: 'navigation',
+    contextMenuOrder: 9,
+    run: () => {
+      emit('show-help', getWordAtCursor())
+    },
+  })
+
   applyDiagnostics()
   applyHighlightedRange()
   emitScrollMetrics()
@@ -261,6 +304,7 @@ watch(
 
 watch(() => props.diagnostics, applyDiagnostics, { deep: true })
 watch(() => props.highlightedRange, applyHighlightedRange, { deep: true })
+watch(() => editorPrefs.hoverHighlightBlock, applyHighlightedRange)
 
 onBeforeUnmount(() => {
   macroDecorations?.clear()

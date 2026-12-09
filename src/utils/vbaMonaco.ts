@@ -1,5 +1,6 @@
 import * as monaco from 'monaco-editor'
 import { parseVbaOutline } from './vbaOutline'
+import { helpCompletionItems, registerVbaHelpProviders } from '../help/vbaHelpProviders'
 
 let registered = false
 
@@ -99,18 +100,20 @@ export function registerVbaLanguage() {
         ['ShibaUI_CreateProgressBar', 'ShibaUI_CreateProgressBar(Me.shpb_${1:Progress1}, 0, 100, 0, True, "${1:Progress1}")', '纯 MSForms 自绘进度条'],
         ['ShibaUI_CreateSwitch', 'ShibaUI_CreateSwitch(Me.shsw_${1:Switch1}, False, "${2:启用选项}", "${1:Switch1}")', '纯 MSForms 自绘开关'],
       ]
-      return {
-        suggestions: snippets.map(([label, insertText, detail]) => ({
-          label,
-          kind: monaco.languages.CompletionItemKind.Snippet,
-          insertText,
-          insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-          detail,
-          range,
-        })),
-      }
+      const snippetItems: monaco.languages.CompletionItem[] = snippets.map(([label, insertText, detail]) => ({
+        label,
+        kind: monaco.languages.CompletionItemKind.Snippet,
+        insertText,
+        insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+        detail,
+        range,
+      }))
+      const exclude = new Set(snippets.map(([label]) => label.toLowerCase()))
+      return { suggestions: [...snippetItems, ...helpCompletionItems(range, exclude)] }
     },
   })
+
+  registerVbaHelpProviders()
 
   monaco.languages.registerDocumentSymbolProvider('vba', {
     provideDocumentSymbols(model) {
