@@ -319,13 +319,9 @@ textarea:focus {
 }
 
 .tb-btn.active {
-  background: rgba(0, 122, 204, 0.22);
-  border-color: rgba(0, 122, 204, 0.55);
-  color: #3794ff;
-}
-
-[data-theme="light"] .tb-btn.active {
-  color: #005fb8;
+  background: hsl(var(--sh-primary) / 0.18);
+  border-color: hsl(var(--sh-primary) / 0.5);
+  color: var(--info);
 }
 
 .tb-btn.icon-only {
@@ -456,14 +452,10 @@ textarea:focus {
 .crumb-kind {
   font-size: 10px;
   padding: 1px 5px;
-  border-radius: 2px;
-  background: rgba(0, 122, 204, 0.16);
-  color: #3794ff;
+  border-radius: var(--ui-radius-sm);
+  background: hsl(var(--sh-primary) / 0.16);
+  color: var(--info);
   font-weight: 500;
-}
-
-[data-theme="light"] .crumb-kind {
-  color: #005fb8;
 }
 
 .crumb-dirty {
@@ -598,14 +590,15 @@ textarea:focus {
 }
 
 /* ==================== Monaco Active / Hovered Macro Highlights ==================== */
+/* 默认只在行号左侧画一条细竖线，代码背景不变；整块底色仅在设置中开启后使用 */
 .vsc-macro-gutter-active {
-  border-left: 3px solid #007acc;
-  margin-left: 2px;
+  border-left: 2px solid var(--accent);
+  margin-left: 3px;
 }
 
 .vsc-macro-gutter-hover {
-  border-left: 3px solid #3794ff;
-  margin-left: 2px;
+  border-left: 2px solid hsl(var(--sh-info) / 0.55);
+  margin-left: 3px;
 }
 
 .vsc-macro-head-active {

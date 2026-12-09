@@ -41,6 +41,15 @@
             <RefreshCw :size="14" />
             <span>{{ t('settings.tabUpdates') }}</span>
           </button>
+          <button
+            type="button"
+            class="set-nav-item"
+            :class="{ active: activeTab === 'editor' }"
+            @click="activeTab = 'editor'"
+          >
+            <SquareCode :size="14" />
+            <span>{{ t('settings.tabEditor') }}</span>
+          </button>
         </nav>
 
         <!-- Right content panel -->
@@ -205,7 +214,7 @@
           </div>
 
           <!-- TAB 3: Auto-Updates -->
-          <div v-else class="set-section">
+          <div v-else-if="activeTab === 'updates'" class="set-section">
             <h4 class="set-heading">{{ t('settings.updateHeading') }}</h4>
             <div class="upd-ver-card">
               <img :src="shibaLogoUrl" alt="ShibaVBA" class="upd-ver-logo" />
@@ -259,6 +268,37 @@
               </button>
             </div>
           </div>
+
+          <!-- TAB 4: Editor hints & help -->
+          <div v-else-if="activeTab === 'editor'" class="set-section">
+            <h4 class="set-heading">{{ t('settings.editorHeading') }}</h4>
+            <p class="set-desc">{{ t('settings.editorDesc') }}</p>
+
+            <label class="chk-line">
+              <input v-model="editorPrefs.hoverHelp" type="checkbox" />
+              <span>{{ t('settings.editorHoverHelp') }}</span>
+            </label>
+            <label class="chk-line">
+              <input v-model="editorPrefs.signatureHelp" type="checkbox" />
+              <span>{{ t('settings.editorSignatureHelp') }}</span>
+            </label>
+            <label class="chk-line">
+              <input v-model="editorPrefs.hoverHighlightBlock" type="checkbox" />
+              <span>{{ t('settings.editorHoverBlock') }}</span>
+            </label>
+
+            <div class="set-divider"></div>
+
+            <h4 class="set-heading">{{ t('settings.editorDocsLang') }}</h4>
+            <div class="form-field">
+              <select v-model="editorPrefs.docsLang">
+                <option value="auto">{{ t('settings.editorDocsAuto') }}</option>
+                <option value="zh-cn">{{ t('settings.editorDocsZh') }}</option>
+                <option value="en-us">{{ t('settings.editorDocsEn') }}</option>
+              </select>
+            </div>
+            <p class="set-desc">{{ t('settings.editorF1Hint') }}</p>
+          </div>
         </div>
       </div>
     </div>
@@ -278,6 +318,7 @@ import {
   RefreshCw,
   Settings,
   Sparkles,
+  SquareCode,
   Sun,
   Trash2,
   Upload,
@@ -287,11 +328,12 @@ import shibaLogoUrl from '../assets/shibavba-logo.png'
 import type { ThemePreference } from '../types/ide'
 import * as api from '../api/bridge'
 import { useI18n } from '../i18n'
+import { editorPrefs } from '../utils/editorPrefs'
 
 const { t, locale, availableLocales, setLocale } = useI18n()
 
 const props = defineProps<{
-  initialTab?: 'appearance' | 'language' | 'updates'
+  initialTab?: 'appearance' | 'language' | 'updates' | 'editor'
   themePreference: ThemePreference
   pptRuntimeTheme: 'auto' | 'light' | 'dark'
   appVersion: string
@@ -316,7 +358,7 @@ const emit = defineEmits<{
   (e: 'preview-update-dialog'): void
 }>()
 
-const activeTab = ref<'appearance' | 'language' | 'updates'>(props.initialTab || 'appearance')
+const activeTab = ref<'appearance' | 'language' | 'updates' | 'editor'>(props.initialTab || 'appearance')
 const fileInputRef = ref<HTMLInputElement | null>(null)
 
 function triggerImport() {
@@ -412,6 +454,27 @@ async function onWebFilePicked(e: Event) {
   font-size: 11.5px;
   color: var(--text-muted);
   line-height: 1.5;
+}
+.chk-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.chk-line input {
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+.set-section .form-field select {
+  height: 28px;
+  min-width: 220px;
+  padding: 0 8px;
+  border-radius: var(--ui-radius);
+  border: 1px solid var(--vsc-input-border);
+  background: var(--vsc-input-bg);
 }
 .set-divider {
   height: 1px;

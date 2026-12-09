@@ -1,12 +1,13 @@
 <template>
   <aside class="ai-panel">
-    <div class="ai-head">
-      <span><Wand2 :size="13" /> {{ t('ai.title') }}</span>
+    <div class="ai-head" :class="{ embedded }">
+      <span v-if="!embedded"><Wand2 :size="13" /> {{ t('ai.title') }}</span>
+      <span v-else class="ai-head-sub">{{ activeName }}</span>
       <div style="display: flex; gap: 4px">
         <button class="tb-btn icon-only" title="配置 API Key" @click="showConfig = !showConfig">
           <Settings :size="12" />
         </button>
-        <button class="tb-btn icon-only" @click="emit('close')">×</button>
+        <button v-if="!embedded" class="tb-btn icon-only" @click="emit('close')">×</button>
       </div>
     </div>
 
@@ -65,6 +66,8 @@ const props = defineProps<{
   activeName: string
   activeCode: string
   isForm: boolean
+  /** 嵌入右侧标签侧栏时隐藏自带标题与关闭按钮 */
+  embedded?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -182,6 +185,18 @@ async function send() {
   font-size: 12px;
 }
 .ai-head span { display: inline-flex; align-items: center; gap: 5px; }
+.ai-head.embedded {
+  height: 30px;
+  background: transparent;
+  font-weight: 400;
+}
+.ai-head-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ai-cfg {
   padding: 10px;
   border-bottom: 1px solid var(--border);

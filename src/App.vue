@@ -4,7 +4,7 @@
     :class="{ 'is-maximized': isMaximized }"
     :data-theme="theme"
     @keydown="onGlobalKeydown"
-    @click="projectMenuOpen = false"
+    @click="closeFloatingMenus"
   >
     <!-- 无边框一体化顶部栏（支持原生拖动、双击最大化、右上角自绘窗口控制按钮） -->
     <header class="ide-topbar" data-tauri-drag-region @dblclick.self="handleToggleMaximize">
@@ -153,35 +153,42 @@
             <span>{{ isBuilding ? t('topbar.building') : t('topbar.build') }}</span>
           </button>
 
-          <button
-            v-if="hasSelectedCode"
-            class="tb-btn run-sel-btn"
-            :disabled="isRunning"
-            @click="handleRunSelection"
-            :title="t('topbar.runSelectionTooltip')"
-          >
-            <Play :size="12" />
-            <span>{{ t('topbar.runSelection') }}</span>
-          </button>
-
-          <button
-            class="tb-btn success"
-            :disabled="isRunning"
-            @click="() => handleRunActive()"
-            :title="t('topbar.runTooltip')"
-          >
-            <Play :size="12" />
-            <span>{{ runActiveLabel }}</span>
-          </button>
-
-          <button
-            class="tb-btn icon-only"
-            :class="{ active: !consoleCollapsed }"
-            :title="t('topbar.toggleConsole')"
-            @click="consoleCollapsed = !consoleCollapsed"
-          >
-            <PanelBottom :size="14" />
-          </button>
+          <div class="run-split" @click.stop>
+            <button
+              class="tb-btn success run-main"
+              :class="{ 'has-caret': showRunCaret }"
+              :disabled="isRunning"
+              @click="() => handleRunActive()"
+              :title="t('topbar.runTooltip')"
+            >
+              <Play :size="12" />
+              <span>{{ runActiveLabel }}</span>
+            </button>
+            <button
+              v-if="showRunCaret"
+              class="tb-btn success run-caret"
+              :class="{ open: runMenuOpen }"
+              :disabled="isRunning"
+              :title="t('topbar.pickMacro')"
+              @click="runMenuOpen = !runMenuOpen"
+            >
+              <ChevronDown :size="12" />
+            </button>
+            <div v-if="runMenuOpen" class="title-menu-pop run-menu-pop">
+              <button
+                v-for="m in runnableMacros"
+                :key="m.id"
+                type="button"
+                class="title-menu-item"
+                @click="pickAndRunMacro(m.name)"
+              >
+                <Check v-if="m.name === selectedSub" :size="12" />
+                <span v-else class="run-menu-spacer"></span>
+                <span class="run-menu-name">{{ m.name }}()</span>
+                <span v-if="m.visibility === 'Private'" class="run-menu-tag">Private</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="win-controls" aria-label="Window Controls">
@@ -218,11 +225,19 @@
           </button>
           <button
             class="vsc-act-btn"
-            :class="{ active: !outlineCollapsed && (!isFormActive || formViewMode !== 'design') }"
+            :class="{ active: rightPanelOpen && rightPanelTab === 'outline' }"
             :title="t('activity.outline')"
-            @click="toggleOutlineFromBar"
+            @click="toggleRightPanel('outline')"
           >
             <ListTree :size="18" :stroke-width="1.5" />
+          </button>
+          <button
+            class="vsc-act-btn"
+            :class="{ active: rightPanelOpen && rightPanelTab === 'help' }"
+            :title="t('activity.help')"
+            @click="toggleRightPanel('help')"
+          >
+            <BookOpenText :size="18" :stroke-width="1.5" />
           </button>
           <button
             class="vsc-act-btn"
@@ -245,9 +260,9 @@
           </button>
           <button
             class="vsc-act-btn"
-            :class="{ active: showAi }"
+            :class="{ active: rightPanelOpen && rightPanelTab === 'ai' }"
             :title="t('activity.ai')"
-            @click="showAi = !showAi"
+            @click="toggleRightPanel('ai')"
           >
             <Wand2 :size="18" :stroke-width="1.5" />
           </button>
@@ -321,17 +336,6 @@
           </div>
 
           <div style="display: flex; align-items: center; gap: 6px">
-            <select
-              v-if="activeComponent?.kind === 'module' && runnableMacros.length > 0"
-              v-model="selectedSub"
-              class="sub-picker"
-              title="选择要运行的宏 / 过程"
-            >
-              <option v-for="m in runnableMacros" :key="m.id" :value="m.name">
-                {{ m.visibility === 'Private' ? '[Private] ' : '' }}{{ m.name }}()
-              </option>
-            </select>
-
             <div v-if="activeComponent?.kind === 'form'" class="seg-group">
               <button class="seg-btn" :class="{ active: formViewMode === 'design' }" @click="formViewMode = 'design'">{{ t('editor.viewDesign') }}</button>
               <button class="seg-btn" :class="{ active: formViewMode === 'split' }" @click="formViewMode = 'split'">{{ t('editor.viewSplit') }}</button>
@@ -361,31 +365,7 @@
                 @hover-line="(line) => (editorHoverLine = line)"
                 @scroll-metrics="(m) => (editorScroll = m)"
                 @run-selection="handleRunSelection"
-              />
-            </div>
-
-            <div
-              v-show="!outlineCollapsed"
-              class="vsc-splitter-v"
-              :class="{ dragging: activeSplit === 'outline' }"
-              title="拖动调整右侧代码大纲宽度"
-              @pointerdown="startOutlineWidthResize"
-            ></div>
-
-            <div
-              class="right-outline-pane"
-              :style="{ width: outlineCollapsed ? '26px' : `${outlineWidth}px` }"
-            >
-              <CodeOutlinePanel
-                :symbols="outlineSymbols"
-                :active-symbol-id="cursorSymbol?.id || null"
-                :hovered-symbol-id="effectiveHoveredSymbol?.id || null"
-                :can-run-macros="activeComponent?.kind === 'module'"
-                :collapsed="outlineCollapsed"
-                @update:collapsed="(v) => (outlineCollapsed = v)"
-                @jump="onOutlineJump"
-                @hover="(s) => (outlineHoveredSymbol = s)"
-                @run-macro="handleRunOutlineMacro"
+                @show-help="openHelp"
               />
             </div>
 
@@ -450,23 +430,79 @@
       </main>
 
       <div
-        v-if="showAi"
+        v-if="rightPanelOpen"
         class="vsc-splitter-v"
-        :class="{ dragging: activeSplit === 'ai' }"
-        title="拖动调整 AI 助手面板宽度"
-        @pointerdown="startAiResize"
+        :class="{ dragging: activeSplit === 'right' }"
+        @pointerdown="startRightPanelResize"
       ></div>
 
-      <div v-if="showAi" class="ai-wrap" :style="{ width: `${aiWidth}px` }">
-        <AiCopilotPanel
-          :active-name="activeTitle"
-          :active-code="editorText"
-          :is-form="isFormActive"
-          @close="showAi = false"
-          @apply-code="onApplyAiCode"
-          @apply-form="onApplyAiForm"
-        />
-      </div>
+      <!-- 右侧标签侧栏：大纲 / 帮助 / AI 共用一列 -->
+      <aside v-if="rightPanelOpen" class="right-panel" :style="{ width: `${rightPanelWidth}px` }">
+        <div class="rp-tabs">
+          <button
+            type="button"
+            class="rp-tab"
+            :class="{ active: rightPanelTab === 'outline' }"
+            @click="rightPanelTab = 'outline'"
+          >
+            <span>{{ t('panel.outline') }}</span>
+            <span v-if="outlineSymbols.length" class="rp-count">{{ outlineSymbols.length }}</span>
+          </button>
+          <button
+            type="button"
+            class="rp-tab"
+            :class="{ active: rightPanelTab === 'help' }"
+            @click="rightPanelTab = 'help'"
+          >
+            <span>{{ t('panel.help') }}</span>
+          </button>
+          <button
+            type="button"
+            class="rp-tab"
+            :class="{ active: rightPanelTab === 'ai' }"
+            @click="rightPanelTab = 'ai'"
+          >
+            <span>{{ t('panel.ai') }}</span>
+          </button>
+          <button type="button" class="rp-close" :title="t('panel.close')" @click="rightPanelOpen = false">
+            <X :size="13" />
+          </button>
+        </div>
+
+        <div class="rp-body">
+          <CodeOutlinePanel
+            v-show="rightPanelTab === 'outline'"
+            :symbols="outlineSymbols"
+            :active-symbol-id="cursorSymbol?.id || null"
+            :hovered-symbol-id="effectiveHoveredSymbol?.id || null"
+            :can-run-macros="activeComponent?.kind === 'module'"
+            @jump="onOutlineJump"
+            @hover="(s) => (outlineHoveredSymbol = s)"
+            @run-macro="handleRunOutlineMacro"
+          />
+          <HelpPanel
+            v-show="rightPanelTab === 'help'"
+            :topic="helpTopic"
+            :symbols="outlineSymbols"
+            :code="editorText"
+            @open-url="handleOpenExternalUrl"
+            @insert="insertHelpExample"
+            @jump="jumpToEditorLine"
+            @copied="showToast(t('help.copied'), 'success')"
+          />
+          <AiCopilotPanel
+            v-if="aiMounted"
+            v-show="rightPanelTab === 'ai'"
+            embedded
+            :active-name="activeTitle"
+            :active-code="editorText"
+            :is-form="isFormActive"
+            @close="rightPanelOpen = false"
+            @apply-code="onApplyAiCode"
+            @apply-form="onApplyAiForm"
+          />
+        </div>
+      </aside>
     </div>
 
     <!-- 极简低噪状态栏 -->
@@ -501,6 +537,15 @@
         </span>
       </div>
       <div class="status-group">
+        <span
+          class="status-item status-toggle"
+          :class="{ on: !consoleCollapsed }"
+          :title="t('topbar.toggleConsole')"
+          @click="consoleCollapsed = !consoleCollapsed"
+        >
+          <PanelBottom :size="11" />
+          <span>{{ t('status.output') }}</span>
+        </span>
         <span v-if="!isFormActive || formViewMode !== 'design'" class="status-item">
           Ln {{ cursorPos.line }}, Col {{ cursorPos.col }}
         </span>
@@ -731,6 +776,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
   BookOpen,
+  BookOpenText,
   Check,
   ChevronDown,
   Copy,
@@ -783,6 +829,8 @@ import FormDesigner from './components/FormDesigner.vue'
 import ActiveXDoctorModal from './components/ActiveXDoctorModal.vue'
 import BuildOutputPanel, { type LogEntry } from './components/BuildOutputPanel.vue'
 import AiCopilotPanel from './components/AiCopilotPanel.vue'
+import HelpPanel from './components/HelpPanel.vue'
+import { setVbaHelpHost } from './help/vbaHelpProviders'
 import UpdateDialog from './components/UpdateDialog.vue'
 import SettingsModal from './components/SettingsModal.vue'
 import { findSymbolAtLine, parseVbaOutline, type VbaOutlineSymbol } from './utils/vbaOutline'
@@ -852,7 +900,7 @@ const updateDownloadDone = ref(false)
 const updateError = ref('')
 const updateProgress = ref<DownloadProgressEvent>({ downloaded: 0, total: null, percent: 0 })
 
-const settingsModal = reactive<{ open: boolean; tab: 'appearance' | 'language' | 'updates' }>({
+const settingsModal = reactive<{ open: boolean; tab: 'appearance' | 'language' | 'updates' | 'editor' }>({
   open: false,
   tab: 'appearance',
 })
@@ -896,21 +944,63 @@ const isBuilding = ref(false)
 const isRunning = ref(false)
 const isMigrating = ref(false)
 const showActiveXModal = ref(false)
-const showAi = ref(false)
 const showSidebar = ref(true)
-const outlineCollapsed = ref(false)
 const projectMenuOpen = ref(false)
+const runMenuOpen = ref(false)
 const isMaximized = ref(false)
 const stageRef = ref<HTMLElement | null>(null)
 
 // 可拖拽面板尺寸（持久化到 localStorage）
 const sidebarWidth = ref<number>(Number(localStorage.getItem('shiba_sidebar_w')) || 222)
-const outlineWidth = ref<number>(Number(localStorage.getItem('shiba_outline_w')) || 204)
 const splitRatio = ref<number>(Number(localStorage.getItem('shiba_split_ratio')) || 0.48)
 const consoleHeight = ref<number>(Number(localStorage.getItem('shiba_console_h')) || 156)
 const consoleCollapsed = ref(true)
-const aiWidth = ref<number>(Number(localStorage.getItem('shiba_ai_w')) || 300)
-const activeSplit = ref<'sidebar' | 'outline' | 'split' | 'console' | 'ai' | null>(null)
+const activeSplit = ref<'sidebar' | 'right' | 'split' | 'console' | null>(null)
+
+// 右侧标签侧栏（大纲 / 帮助 / AI）
+type RightPanelTab = 'outline' | 'help' | 'ai'
+const savedRightTab = localStorage.getItem('shiba_right_tab')
+const rightPanelOpen = ref(localStorage.getItem('shiba_right_open') !== 'false')
+const rightPanelTab = ref<RightPanelTab>(
+  savedRightTab === 'help' || savedRightTab === 'ai' ? savedRightTab : 'outline'
+)
+const rightPanelWidth = ref<number>(Number(localStorage.getItem('shiba_right_w')) || 264)
+// AI 面板首次打开后才挂载，之后切换标签保留对话
+const aiMounted = ref(rightPanelOpen.value && rightPanelTab.value === 'ai')
+watch([rightPanelOpen, rightPanelTab], ([open, tab]) => {
+  localStorage.setItem('shiba_right_open', String(open))
+  localStorage.setItem('shiba_right_tab', tab)
+  if (open && tab === 'ai') aiMounted.value = true
+})
+
+function toggleRightPanel(tab: RightPanelTab) {
+  if (rightPanelOpen.value && rightPanelTab.value === tab) {
+    rightPanelOpen.value = false
+  } else {
+    rightPanelTab.value = tab
+    rightPanelOpen.value = true
+  }
+}
+
+// F1 / 悬停链接 → 右侧帮助面板
+const helpTopic = ref<{ word: string | null; nonce: number } | null>(null)
+let helpNonce = 0
+function openHelp(word: string | null) {
+  helpTopic.value = { word, nonce: ++helpNonce }
+  rightPanelTab.value = 'help'
+  rightPanelOpen.value = true
+}
+
+function insertHelpExample(text: string) {
+  if (editorLanguage.value !== 'vba') return
+  if (formViewMode.value === 'design') formViewMode.value = 'split'
+  window.setTimeout(() => monacoRef.value?.insertText(text), 60)
+}
+
+function closeFloatingMenus() {
+  projectMenuOpen.value = false
+  runMenuOpen.value = false
+}
 
 function runMenuAction(fn: () => void) {
   projectMenuOpen.value = false
@@ -930,7 +1020,7 @@ async function handleCloseWindow() {
 }
 
 function bindDrag(
-  kind: 'sidebar' | 'outline' | 'split' | 'console' | 'ai',
+  kind: 'sidebar' | 'right' | 'split' | 'console',
   axis: 'col' | 'row',
   onMove: (ev: PointerEvent) => void,
   onDone: () => void
@@ -992,41 +1082,18 @@ function startConsoleResize(e: PointerEvent) {
   )
 }
 
-function startAiResize(e: PointerEvent) {
+function startRightPanelResize(e: PointerEvent) {
   e.preventDefault()
   const startX = e.clientX
-  const startW = aiWidth.value
+  const startW = rightPanelWidth.value
   bindDrag(
-    'ai',
+    'right',
     'col',
     (ev) => {
-      aiWidth.value = Math.max(240, Math.min(560, Math.round(startW - (ev.clientX - startX))))
+      rightPanelWidth.value = Math.max(200, Math.min(560, Math.round(startW - (ev.clientX - startX))))
     },
-    () => localStorage.setItem('shiba_ai_w', String(aiWidth.value))
+    () => localStorage.setItem('shiba_right_w', String(rightPanelWidth.value))
   )
-}
-
-function startOutlineWidthResize(e: PointerEvent) {
-  e.preventDefault()
-  const startX = e.clientX
-  const startW = outlineWidth.value
-  bindDrag(
-    'outline',
-    'col',
-    (ev) => {
-      outlineWidth.value = Math.max(150, Math.min(420, Math.round(startW - (ev.clientX - startX))))
-    },
-    () => localStorage.setItem('shiba_outline_w', String(outlineWidth.value))
-  )
-}
-
-function toggleOutlineFromBar() {
-  if (isFormActive.value && formViewMode.value === 'design') {
-    formViewMode.value = 'split'
-    outlineCollapsed.value = false
-  } else {
-    outlineCollapsed.value = !outlineCollapsed.value
-  }
 }
 
 function focusFormDesigner() {
@@ -1165,9 +1232,15 @@ const activeMacroBreadcrumb = computed(() => {
   return null
 })
 
-const hasSelectedCode = computed(
-  () => editorLanguage.value === 'vba' && selectedCode.value.text.trim().length > 0
+const showRunCaret = computed(
+  () => activeComponent.value?.kind === 'module' && runnableMacros.value.length > 1
 )
+
+function pickAndRunMacro(name: string) {
+  selectedSub.value = name
+  runMenuOpen.value = false
+  handleRunActive(name)
+}
 
 const runActiveLabel = computed(() => {
   if (isRunning.value) return t('topbar.running')
@@ -1235,7 +1308,7 @@ function toggleTheme() {
   setThemePreference(next)
 }
 
-function openSettingsModal(tab: 'appearance' | 'language' | 'updates' = 'appearance') {
+function openSettingsModal(tab: 'appearance' | 'language' | 'updates' | 'editor' = 'appearance') {
   settingsModal.tab = tab
   settingsModal.open = true
 }
@@ -2023,10 +2096,21 @@ function onGlobalKeydown(e: KeyboardEvent) {
   } else if (e.key === 'F5') {
     e.preventDefault()
     handleRunActive()
+  } else if (e.key === 'F1' && !e.defaultPrevented) {
+    // 编辑器内的 F1 由 Monaco 处理（带光标处单词）；其他位置直接打开帮助面板
+    e.preventDefault()
+    openHelp(null)
+  } else if (e.key === 'Escape') {
+    closeFloatingMenus()
   }
 }
 
 onMounted(async () => {
+  setVbaHelpHost({
+    openExternal: (url) => handleOpenExternalUrl(url),
+    showHelp: (word) => openHelp(word),
+    revealLine: (line) => jumpToEditorLine(line),
+  })
   document.documentElement.setAttribute('data-theme', theme.value)
   if (typeof window !== 'undefined' && window.matchMedia) {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
@@ -2129,39 +2213,134 @@ watch(
   height: 100%;
   overflow: hidden;
 }
-.right-outline-pane {
+.right-panel {
   flex-shrink: 0;
-  height: 100%;
   min-height: 0;
   display: flex;
-  overflow: hidden;
-  border-left: 1px solid var(--border);
+  flex-direction: column;
+  background: var(--bg-sidebar);
 }
-.ai-wrap {
+.rp-tabs {
+  height: 32px;
   flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 4px 0 8px;
+  background: var(--vsc-tab-bar-bg);
+  border-bottom: 1px solid var(--border);
+}
+.rp-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.rp-tab:hover,
+.rp-tab.active {
+  color: var(--text-main);
+}
+.rp-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.rp-count {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.rp-close {
+  margin-left: auto;
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.rp-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.rp-body {
+  flex: 1;
   min-height: 0;
   display: flex;
+  flex-direction: column;
+}
+.rp-body > * {
+  flex: 1;
+  min-height: 0;
+}
+.run-split {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.run-main.has-caret {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.run-caret {
+  width: 20px;
+  padding: 0;
+  justify-content: center;
+  border-left-width: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.run-caret.open {
+  background: hsl(var(--sh-success) / 0.32);
+}
+.run-menu-pop {
+  left: auto;
+  right: 0;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.run-menu-spacer {
+  width: 12px;
+  flex-shrink: 0;
+}
+.run-menu-name {
+  font-family: var(--ui-font-mono);
+  font-size: 11.5px;
+}
+.run-menu-tag {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.status-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.status-toggle.on {
+  color: var(--text-main);
 }
 .crumb-symbol {
   font-size: 11.5px;
-  color: #3794ff;
+  color: var(--text-muted);
   font-family: var(--ui-font-mono);
   white-space: nowrap;
-}
-[data-theme="light"] .crumb-symbol {
-  color: #005fb8;
-}
-.run-sel-btn {
-  background: rgba(55, 148, 255, 0.2);
-  border-color: rgba(55, 148, 255, 0.55);
-  color: #3794ff;
-  font-weight: 500;
-}
-[data-theme="light"] .run-sel-btn {
-  color: #005fb8;
-}
-.run-sel-btn:hover:not(:disabled) {
-  background: rgba(55, 148, 255, 0.32);
 }
 .update-pill-btn {
   background: hsl(var(--sh-primary) / 0.16);
@@ -2260,14 +2439,6 @@ watch(
 }
 .title-recent-del:hover {
   color: var(--danger);
-}
-.sub-picker {
-  height: 24px;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--bg-root);
-  padding: 0 8px;
-  font-size: 11.5px;
 }
 .form-field {
   display: flex;
