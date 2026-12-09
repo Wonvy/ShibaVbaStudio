@@ -220,6 +220,8 @@ jobs:
             rust_targets: 'x86_64-unknown-linux-gnu'
             cli_archive: shiba-vba-cli-linux-x64.tar.gz
     runs-on: ${{ matrix.os }}
+    # macOS 托管机器排队失败时最多等这么久，避免拖住整个发布
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -334,9 +336,13 @@ jobs:
   # ---------------------------------------------------------------------------
   # Stage 3: Generate latest.json manifest & publish the Release
   # ---------------------------------------------------------------------------
+  # 某个平台构建失败（例如 macOS 机器没排上队）时，仍发布已经构建成功的平台；
+  # 之后在 Actions 页面对该次运行点 “Re-run failed jobs”，补齐的平台会连同本任务一起重跑，
+  # latest.json 会重新生成并包含补上的平台。
   publish:
     name: Generate latest.json & Publish Release
     needs: [prepare, build-release]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Upload latest.json manifest & publish release
@@ -355,6 +361,20 @@ jobs:
             const winAsset = pick((n) => n.endsWith('-setup.exe') || n.endsWith('.exe')) || pick((n) => n.endsWith('.msi'))
             const macAsset = pick((n) => n.endsWith('.dmg')) || pick((n) => n.endsWith('.app.tar.gz'))
             const linuxAsset = pick((n) => n.endsWith('.appimage')) || pick((n) => n.endsWith('.deb'))
+
+            const missing = []
+            if (!winAsset) missing.push('Windows')
+            if (!macAsset) missing.push('macOS')
+            if (!linuxAsset) missing.push('Linux')
+            if (missing.length === 3) {
+              core.setFailed('No installer assets were uploaded by any platform build; release left as draft.')
+              return
+            }
+            if (missing.length > 0) {
+              core.warning(
+                `Publishing without: ${missing.join(', ')}. Re-run the failed build jobs to add them; latest.json will be regenerated.`
+              )
+            }
 
             const platforms = {}
             if (winAsset) {
