@@ -7,6 +7,14 @@
         <span>{{ workspace.manifest.name }}</span>
       </div>
       <div class="sb-actions">
+        <button
+          class="sb-icon-btn"
+          :class="{ active: showRecent }"
+          :title="t('sidebar.recentTooltip')"
+          @click="showRecent = !showRecent"
+        >
+          <History :size="13" />
+        </button>
         <button class="sb-icon-btn" :title="t('sidebar.openTooltip')" @click="emit('open-workspace')">
           <FolderOpen :size="13" />
         </button>
@@ -16,6 +24,47 @@
         <button class="sb-icon-btn" :title="t('sidebar.newTooltip')" @click="emit('init-workspace')">
           <FolderPlus :size="13" />
         </button>
+      </div>
+    </div>
+
+    <!-- 最近打开的项目快捷切换面板 -->
+    <div v-if="showRecent" class="sb-recent-drawer">
+      <div class="sb-recent-head">
+        <span>{{ t('menu.recentProjects') }}</span>
+        <button
+          v-if="recentProjects.length > 0"
+          type="button"
+          class="sb-recent-clear"
+          @click="emit('clear-recent')"
+        >
+          {{ t('menu.clearRecent') }}
+        </button>
+      </div>
+      <div v-if="recentProjects.length === 0" class="sb-recent-empty">
+        {{ t('menu.recentEmpty') }}
+      </div>
+      <div v-else class="sb-recent-list">
+        <div
+          v-for="item in recentProjects"
+          :key="item.rootDir"
+          class="sb-recent-row"
+          :class="{ active: isCurrentProject(item.rootDir) }"
+          :title="item.rootDir"
+          @click="onPickRecent(item.rootDir)"
+        >
+          <div class="sb-recent-main">
+            <span class="sb-recent-name">{{ item.name }}</span>
+            <span class="sb-recent-path">{{ formatShortProjectPath(item.rootDir) }}</span>
+          </div>
+          <button
+            type="button"
+            class="sb-recent-del"
+            :title="t('menu.removeRecent')"
+            @click.stop="emit('remove-recent', item.rootDir)"
+          >
+            <X :size="11" />
+          </button>
+        </div>
       </div>
     </div>
 
@@ -167,15 +216,23 @@ import {
   FolderGit2,
   FolderOpen,
   FolderPlus,
+  History,
   LayoutGrid,
   PackageOpen,
   Search,
+  X,
 } from 'lucide-vue-next'
 import type { ComponentKind, VbaComponent, WorkspaceState } from '../types/ide'
+import {
+  formatShortProjectPath,
+  normalizeProjectPathKey,
+  type RecentProjectEntry,
+} from '../utils/recentProjects'
 
 const props = defineProps<{
   workspace: WorkspaceState
   activeKey: string
+  recentProjects: RecentProjectEntry[]
 }>()
 
 const emit = defineEmits<{
@@ -183,13 +240,26 @@ const emit = defineEmits<{
   (e: 'select-special', kind: 'manifest' | 'ribbon'): void
   (e: 'create-component', kind: ComponentKind): void
   (e: 'open-workspace'): void
+  (e: 'open-recent', rootDir: string): void
+  (e: 'remove-recent', rootDir: string): void
+  (e: 'clear-recent'): void
   (e: 'init-workspace'): void
   (e: 'unpack-package'): void
   (e: 'open-activex-doctor'): void
 }>()
 
 const query = ref('')
+const showRecent = ref(false)
 const collapsed = reactive({ forms: false, modules: false, classes: false, meta: false })
+
+function isCurrentProject(dir: string): boolean {
+  return normalizeProjectPathKey(dir) === normalizeProjectPathKey(props.workspace.rootDir)
+}
+
+function onPickRecent(dir: string) {
+  showRecent.value = false
+  emit('open-recent', dir)
+}
 const toggle = (k: keyof typeof collapsed) => {
   collapsed[k] = !collapsed[k]
 }
@@ -405,4 +475,102 @@ const compDiagCount = (compName: string) =>
 .sb-item.active .item-ic { color: var(--vsc-list-active-fg); }
 .sb-item.active .item-meta { color: rgba(255, 255, 255, 0.78); }
 .item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.sb-icon-btn.active {
+  background: var(--bg-hover);
+  color: var(--accent);
+}
+.sb-recent-drawer {
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+  padding: 6px 8px 8px;
+}
+.sb-recent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 5px;
+  padding: 0 2px;
+}
+.sb-recent-clear {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  padding: 0 3px;
+}
+.sb-recent-clear:hover {
+  color: var(--danger);
+}
+.sb-recent-empty {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 4px 2px;
+}
+.sb-recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.sb-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.sb-recent-row:hover {
+  background: var(--vsc-list-hover);
+}
+.sb-recent-row.active {
+  background: hsl(var(--sh-primary) / 0.16);
+}
+.sb-recent-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sb-recent-name {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-recent-row.active .sb-recent-name {
+  color: var(--accent);
+  font-weight: 600;
+}
+.sb-recent-path {
+  font-size: 10px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-recent-del {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 2px;
+  border-radius: 3px;
+  opacity: 0;
+  display: inline-flex;
+  align-items: center;
+}
+.sb-recent-row:hover .sb-recent-del {
+  opacity: 1;
+}
+.sb-recent-del:hover {
+  background: var(--bg-hover);
+  color: var(--danger);
+}
 </style>

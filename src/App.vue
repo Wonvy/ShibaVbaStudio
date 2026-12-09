@@ -29,7 +29,7 @@
           <ChevronDown :size="12" />
         </button>
 
-        <div v-if="projectMenuOpen" class="title-menu-pop">
+        <div v-if="projectMenuOpen" class="title-menu-pop title-menu-wide">
           <button type="button" class="title-menu-item" @click="runMenuAction(handleOpenWorkspace)">
             <FolderOpen :size="13" />
             <span>{{ t('menu.openWorkspace') }}</span>
@@ -38,6 +38,50 @@
             <FolderPlus :size="13" />
             <span>{{ t('menu.initWorkspace') }}</span>
           </button>
+          <button type="button" class="title-menu-item" @click="runMenuAction(handleOpenOfficialShowcase)">
+            <BookOpen :size="13" />
+            <span>{{ t('menu.openOfficialShowcase') }}</span>
+          </button>
+
+          <template v-if="recentProjects.length > 0">
+            <div class="title-menu-sep"></div>
+            <div class="title-menu-sec-head">
+              <span>{{ t('menu.recentProjects') }}</span>
+              <button
+                type="button"
+                class="title-menu-clear"
+                @click.stop="handleClearRecentProjects"
+              >
+                {{ t('menu.clearRecent') }}
+              </button>
+            </div>
+            <div class="title-recent-list">
+              <div
+                v-for="item in recentProjects.slice(0, 8)"
+                :key="item.rootDir"
+                class="title-recent-row"
+                :class="{ active: isCurrentWorkspace(item.rootDir) }"
+                :title="item.rootDir"
+                @click="runMenuAction(() => handleOpenRecentProject(item.rootDir))"
+              >
+                <Check v-if="isCurrentWorkspace(item.rootDir)" :size="12" class="title-recent-chk" />
+                <History v-else :size="12" class="title-recent-ic" />
+                <div class="title-recent-text">
+                  <span class="title-recent-name">{{ item.name }}</span>
+                  <span class="title-recent-path">{{ formatShortProjectPath(item.rootDir) }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="title-recent-del"
+                  :title="t('menu.removeRecent')"
+                  @click.stop="handleRemoveRecentProject(item.rootDir)"
+                >
+                  <X :size="11" />
+                </button>
+              </div>
+            </div>
+          </template>
+
           <div class="title-menu-sep"></div>
           <button type="button" class="title-menu-item" @click="runMenuAction(openUnpackModal)">
             <PackageOpen :size="13" />
@@ -242,10 +286,14 @@
           <SidebarExplorer
             :workspace="workspace"
             :active-key="activeKey"
+            :recent-projects="recentProjects"
             @select-component="selectComponent"
             @select-special="selectSpecial"
             @create-component="openCreateModal"
             @open-workspace="handleOpenWorkspace"
+            @open-recent="handleOpenRecentProject"
+            @remove-recent="handleRemoveRecentProject"
+            @clear-recent="handleClearRecentProjects"
             @init-workspace="openInitModal"
             @unpack-package="openUnpackModal"
             @open-activex-doctor="showActiveXModal = true"
@@ -682,6 +730,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
+  BookOpen,
+  Check,
   ChevronDown,
   Copy,
   Download,
@@ -689,6 +739,7 @@ import {
   FolderOpen,
   FolderPlus,
   Hammer,
+  History,
   Languages,
   LayoutGrid,
   ListTree,
@@ -744,6 +795,17 @@ import {
   upsertCustomPack,
   useI18n,
 } from './i18n'
+import {
+  clearRecentProjects,
+  formatShortProjectPath,
+  loadRecentProjects,
+  normalizeProjectPathKey,
+  recordRecentProject,
+  removeRecentProject,
+  type RecentProjectEntry,
+} from './utils/recentProjects'
+
+const recentProjects = ref<RecentProjectEntry[]>(loadRecentProjects())
 
 const { t, locale, availableLocales, setLocale } = useI18n()
 
@@ -1482,20 +1544,71 @@ async function refreshWorkspace(keepSelection = true) {
   if (firstForm) selectComponent(firstForm)
 }
 
+function isCurrentWorkspace(dir: string): boolean {
+  return normalizeProjectPathKey(dir) === normalizeProjectPathKey(workspace.value.rootDir)
+}
+
+function activateLoadedWorkspace(ws: WorkspaceState, shouldRecord = true) {
+  workspace.value = ws
+  layoutDirty.value = false
+  if (shouldRecord) {
+    recentProjects.value = recordRecentProject(ws)
+  }
+  const first = ws.components.find((c) => c.kind === 'form') || ws.components[0]
+  if (first) selectComponent(first)
+}
+
 async function handleOpenWorkspace() {
   const dir = await api.pickFolder('选择包含 shiba.project.json 的模块化 VBA 工程目录')
   if (!dir) return
   try {
     const ws = await api.loadWorkspace(dir)
-    workspace.value = ws
-    const first = ws.components.find((c) => c.kind === 'form') || ws.components[0]
-    if (first) selectComponent(first)
+    activateLoadedWorkspace(ws)
     log(`已打开模块化工程: ${dir} (${ws.components.length} 个组件，${ws.activexFindings.length} 个 ActiveX)`, 'success')
     showToast(`已加载工程 ${ws.manifest.name}`, 'success')
   } catch (err) {
     log(`打开工程失败: ${String(err)}`, 'error')
     showToast(String(err), 'error')
   }
+}
+
+async function handleOpenRecentProject(rootDir: string) {
+  if (isCurrentWorkspace(rootDir)) return
+  if (isDirty.value) {
+    await handleSave()
+  }
+  try {
+    const ws = await api.loadWorkspace(rootDir)
+    activateLoadedWorkspace(ws)
+    log(`已切换至最近项目: ${ws.manifest.name} (${rootDir})`, 'success')
+    showToast(`已打开 ${ws.manifest.name}`, 'success')
+  } catch (err) {
+    recentProjects.value = removeRecentProject(rootDir)
+    log(`最近项目目录不存在或无法打开，已从列表移除: ${rootDir} (${String(err)})`, 'warn')
+    showToast(`目录已失效，已移除: ${rootDir}`, 'error')
+  }
+}
+
+async function handleOpenOfficialShowcase() {
+  if (isDirty.value) {
+    await handleSave()
+  }
+  try {
+    const officialWs = await api.openOrInitOfficialShowcase()
+    activateLoadedWorkspace(officialWs)
+    log(`已打开官方示例工程: ${officialWs.rootDir}`, 'success')
+    showToast(`已打开 ${officialWs.manifest.name}`, 'success')
+  } catch (err) {
+    showToast(String(err), 'error')
+  }
+}
+
+function handleRemoveRecentProject(rootDir: string) {
+  recentProjects.value = removeRecentProject(rootDir)
+}
+
+function handleClearRecentProjects() {
+  recentProjects.value = clearRecentProjects()
 }
 
 function openCreateModal(kind: ComponentKind) {
@@ -1588,9 +1701,7 @@ async function confirmUnpack() {
       'success'
     )
     const ws = await api.loadWorkspace(rep.outputDir)
-    workspace.value = ws
-    const first = ws.components.find((c) => c.kind === 'form') || ws.components[0]
-    if (first) selectComponent(first)
+    activateLoadedWorkspace(ws)
     showToast('解包完成，已打开模块化 Git 工程', 'success')
   } catch (err) {
     log(`解包失败: ${String(err)}`, 'error')
@@ -1685,10 +1796,8 @@ async function confirmInitWorkspace() {
   if (!initModal.dir || !initModal.name.trim()) return
   try {
     const ws = await api.initNewWorkspace(initModal.dir, initModal.name.trim(), initModal.host)
-    workspace.value = ws
     initModal.open = false
-    const first = ws.components.find((c) => c.kind === 'form') || ws.components[0]
-    if (first) selectComponent(first)
+    activateLoadedWorkspace(ws)
     log(`已初始化新工程 ${ws.manifest.name} -> ${ws.rootDir}`, 'success')
     showToast('已创建跨平台模块化工程', 'success')
   } catch (err) {
@@ -1941,21 +2050,41 @@ onMounted(async () => {
     } catch {
       // ignore initial empty dir errors
     }
-    try {
-      const officialWs = await api.openOrInitOfficialShowcase()
-      workspace.value = officialWs
-      log(
-        `已自动加载官方默认示例工程：${officialWs.rootDir}（含网页风全控件窗体 frm_ShibaStudio + 9 大常用跨平台 VBA 代码库，可直接编译与实机预览）`,
-        'success'
-      )
-    } catch (err) {
-      log(`初始化本地官方示例目录失败，回退至内置预览模式: ${String(err)}`, 'warn')
+    // Prioritize auto-reopening the user's most recent project instead of always resetting to the default showcase
+    let loadedFromRecent = false
+    const savedRecents = loadRecentProjects()
+    for (const item of savedRecents) {
+      try {
+        const recentWs = await api.loadWorkspace(item.rootDir)
+        activateLoadedWorkspace(recentWs, true)
+        log(`已自动恢复上次打开的项目：${recentWs.manifest.name} (${recentWs.rootDir})`, 'success')
+        loadedFromRecent = true
+        break
+      } catch {
+        // Stale or moved folder: prune cleanly and try next recent project
+        recentProjects.value = removeRecentProject(item.rootDir)
+      }
+    }
+
+    if (!loadedFromRecent) {
+      try {
+        const officialWs = await api.openOrInitOfficialShowcase()
+        activateLoadedWorkspace(officialWs, true)
+        log(
+          `已自动加载官方默认示例工程：${officialWs.rootDir}（含网页风全控件窗体 frm_ShibaStudio + 9 大常用跨平台 VBA 代码库，可直接编译与实机预览）`,
+          'success'
+        )
+      } catch (err) {
+        log(`初始化本地官方示例目录失败，回退至内置预览模式: ${String(err)}`, 'warn')
+        const initial = workspace.value.components.find((c) => c.kind === 'form') || workspace.value.components[0]
+        if (initial) selectComponent(initial)
+      }
     }
   } else {
     log('ShibaVBA Studio 已启动。已加载官方网页风全控件示例与 9 大常用跨平台 VBA 代码库。', 'info')
+    const initial = workspace.value.components.find((c) => c.kind === 'form') || workspace.value.components[0]
+    if (initial) selectComponent(initial)
   }
-  const initial = workspace.value.components.find((c) => c.kind === 'form') || workspace.value.components[0]
-  if (initial) selectComponent(initial)
 
   // Startup background update check (respects skippedVersion unless user manually triggers)
   if (autoCheckUpdates.value && api.isTauriEnv()) {
@@ -2042,6 +2171,95 @@ watch(
 }
 .update-pill-btn:hover {
   background: hsl(var(--sh-primary) / 0.25);
+}
+.title-menu-wide {
+  min-width: 268px;
+}
+.title-menu-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.title-menu-clear {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  padding: 0 3px;
+}
+.title-menu-clear:hover {
+  color: var(--danger);
+}
+.title-recent-list {
+  max-height: 210px;
+  overflow-y: auto;
+  padding: 0 4px 2px;
+}
+.title-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.title-recent-row:hover {
+  background: var(--bg-hover);
+}
+.title-recent-row.active {
+  background: hsl(var(--sh-primary) / 0.14);
+}
+.title-recent-chk {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.title-recent-ic {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.title-recent-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.title-recent-name {
+  font-size: 12px;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title-recent-row.active .title-recent-name {
+  color: var(--accent);
+  font-weight: 600;
+}
+.title-recent-path {
+  font-size: 10px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title-recent-del {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 2px;
+  border-radius: 3px;
+  opacity: 0;
+  display: inline-flex;
+  align-items: center;
+}
+.title-recent-row:hover .title-recent-del {
+  opacity: 1;
+}
+.title-recent-del:hover {
+  color: var(--danger);
 }
 .sub-picker {
   height: 24px;
