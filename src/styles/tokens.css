@@ -19,33 +19,33 @@
   --sh-success: 117 44% 67%;            /* #89D185 Success green */
   --sh-warning: 49 100% 40%;            /* #CCA700 Warning yellow */
   --sh-info: 212 100% 61%;              /* #3794FF Info blue */
-  --sh-border: 0 0% 17.5%;              /* #2B2B2B Crisp panel border */
-  --sh-input: 0 0% 23.5%;               /* #3C3C3C Input background */
+  --sh-border: 0 0% 15.8%;              /* #282828 Hairline quiet border */
+  --sh-input: 0 0% 21%;                 /* #363636 Input background */
   --sh-shadow: 0 0% 0% / 0.45;
 
   --vsc-titlebar-bg: #181818;
   --vsc-activitybar-bg: #181818;
-  --vsc-activitybar-fg: #D7D7D7;
-  --vsc-activitybar-inactive: #868686;
-  --vsc-sidebar-bg: #252526;
-  --vsc-editor-bg: #1E1E1E;
+  --vsc-activitybar-fg: #E2E2E2;
+  --vsc-activitybar-inactive: #7A7A7A;
+  --vsc-sidebar-bg: #1F1F1F;
+  --vsc-editor-bg: #181818;
   --vsc-tab-bar-bg: #181818;
   --vsc-tab-inactive-bg: #181818;
-  --vsc-tab-active-bg: #1E1E1E;
+  --vsc-tab-active-bg: #1F1F1F;
   --vsc-panel-bg: #181818;
-  --vsc-input-bg: #313131;
-  --vsc-input-border: #3C3C3C;
+  --vsc-input-bg: #272727;
+  --vsc-input-border: #333333;
   --vsc-list-hover: #2A2D2E;
   --vsc-list-active: #04395E;
   --vsc-list-active-fg: #FFFFFF;
   --vsc-btn-primary: #0E639C;
   --vsc-btn-primary-hover: #1177BB;
-  --vsc-btn-secondary: #3A3D41;
-  --vsc-btn-secondary-hover: #45494E;
-  --vsc-statusbar-bg: #007ACC;
-  --vsc-statusbar-fg: #FFFFFF;
-  --vsc-statusbar-remote: #16825D;
-  --vsc-border-strong: #3C3C3C;
+  --vsc-btn-secondary: #2D2F33;
+  --vsc-btn-secondary-hover: #383B40;
+  --vsc-statusbar-bg: #181818;
+  --vsc-statusbar-fg: #9D9D9D;
+  --vsc-statusbar-remote: #0E639C;
+  --vsc-border-strong: #333333;
   --vsc-scrollbar: rgba(121, 121, 121, 0.35);
   --vsc-scrollbar-hover: rgba(121, 121, 121, 0.6);
 }
@@ -91,10 +91,10 @@
   --vsc-btn-primary-hover: #005FB8;
   --vsc-btn-secondary: #E8E8E8;
   --vsc-btn-secondary-hover: #DCDCDC;
-  --vsc-statusbar-bg: #007ACC;
-  --vsc-statusbar-fg: #FFFFFF;
-  --vsc-statusbar-remote: #16825D;
-  --vsc-border-strong: #CECECE;
+  --vsc-statusbar-bg: #F8F8F8;
+  --vsc-statusbar-fg: #616161;
+  --vsc-statusbar-remote: #007ACC;
+  --vsc-border-strong: #D4D4D4;
   --vsc-scrollbar: rgba(100, 100, 100, 0.3);
   --vsc-scrollbar-hover: rgba(100, 100, 100, 0.55);
 }

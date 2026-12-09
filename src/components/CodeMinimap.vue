@@ -311,7 +311,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .minimap-root {
   position: relative;
-  width: 76px;
+  width: 66px;
   height: 100%;
   flex-shrink: 0;
   background: var(--bg-root);

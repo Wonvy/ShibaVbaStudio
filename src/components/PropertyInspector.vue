@@ -1,17 +1,25 @@
 <template>
-  <aside ref="inspRef" class="inspector-root">
-    <!-- 控件大纲 -->
-    <section class="insp-sec insp-tree" :style="{ height: `${treeRatio * 100}%` }">
-      <div class="insp-head">
-        <span>控件大纲</span>
+  <aside class="inspector-root">
+    <!-- 顶部极简页签：属性 / 图层，各享 100% 完整高度 -->
+    <div class="insp-tabs">
+      <button type="button" class="insp-tab" :class="{ active: activeTab === 'props' }" @click="activeTab = 'props'">
+        <span>属性</span>
+      </button>
+      <button type="button" class="insp-tab" :class="{ active: activeTab === 'layers' }" @click="activeTab = 'layers'">
+        <span>图层</span>
         <span class="badge-count">{{ flatList.length }}</span>
-      </div>
+      </button>
+    </div>
+
+    <!-- 图层大纲视图 -->
+    <section v-show="activeTab === 'layers'" class="insp-sec insp-full">
       <div class="tree-scroll">
         <button
           type="button"
           class="tree-row"
           :class="{ active: !selectedControl }"
           @click="emit('select', null)"
+          @dblclick="activeTab = 'props'"
         >
           <span class="tree-name">{{ layout.name }}</span>
           <span class="tree-type">窗体</span>
@@ -27,6 +35,7 @@
           }"
           :style="{ paddingLeft: `${10 + row.depth * 12}px` }"
           @click="emit('select', row.control)"
+          @dblclick="activeTab = 'props'"
         >
           <span class="tree-name">{{ row.control.name }}</span>
           <span class="tree-type" :class="{ shiba: row.control.type.startsWith('Shiba'), ax: row.control.type === 'ActiveX' }">
@@ -36,17 +45,10 @@
       </div>
     </section>
 
-    <div
-      class="vsc-splitter-h"
-      :class="{ dragging: draggingTree }"
-      title="拖动调整控件大纲与属性面板高度"
-      @pointerdown="startTreeResize"
-    ></div>
-
-    <!-- 属性编辑器 -->
-    <section class="insp-sec insp-props">
-      <div class="insp-head">
-        <span>{{ selectedControl ? selectedControl.name : layout.name }}</span>
+    <!-- 属性编辑器视图 -->
+    <section v-show="activeTab === 'props'" class="insp-sec insp-full">
+      <div class="insp-subhead">
+        <span class="insp-target-name">{{ selectedControl ? selectedControl.name : layout.name }}</span>
         <span class="type-pill">{{ selectedControl ? getControlTypeLabel(selectedControl.type) : 'UserForm' }}</span>
       </div>
 
@@ -288,30 +290,7 @@ const onWidgetNum = (key: string, e: Event) => {
   if (!Number.isNaN(v)) onWidgetProp(key, v)
 }
 
-const inspRef = ref<HTMLElement | null>(null)
-const treeRatio = ref<number>(Number(localStorage.getItem('shiba_insp_tree_ratio')) || 0.36)
-const draggingTree = ref(false)
-
-function startTreeResize(e: PointerEvent) {
-  e.preventDefault()
-  const rect = inspRef.value?.getBoundingClientRect()
-  if (!rect || rect.height <= 0) return
-  draggingTree.value = true
-  document.body.classList.add('is-resizing-row')
-  const onMove = (ev: PointerEvent) => {
-    const r = (ev.clientY - rect.top) / rect.height
-    treeRatio.value = Math.max(0.15, Math.min(0.72, Number(r.toFixed(4))))
-  }
-  const onUp = () => {
-    draggingTree.value = false
-    document.body.classList.remove('is-resizing-row')
-    localStorage.setItem('shiba_insp_tree_ratio', String(treeRatio.value))
-    window.removeEventListener('pointermove', onMove)
-    window.removeEventListener('pointerup', onUp)
-  }
-  window.addEventListener('pointermove', onMove)
-  window.addEventListener('pointerup', onUp)
-}
+const activeTab = ref<'props' | 'layers'>('props')
 </script>
 
 <style scoped>
@@ -324,35 +303,69 @@ function startTreeResize(e: PointerEvent) {
   flex-direction: column;
   min-height: 0;
 }
+.insp-tabs {
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+  padding: 0 6px;
+  gap: 4px;
+}
+.insp-tab {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.insp-tab:hover {
+  color: var(--text-main);
+}
+.insp-tab.active {
+  color: var(--text-main);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
 .insp-sec {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
-.insp-tree {
-  flex-shrink: 0;
-}
-.insp-props {
+.insp-full {
   flex: 1;
 }
-.insp-head {
+.insp-subhead {
   height: 30px;
   padding: 0 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--bg-surface);
   border-bottom: 1px solid var(--border);
   font-size: 11.5px;
   font-weight: 600;
+}
+.insp-target-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .type-pill {
   font-size: 10px;
   font-weight: 500;
   padding: 1px 6px;
-  border-radius: 99px;
-  background: var(--bg-active);
-  color: var(--accent);
+  border-radius: 3px;
+  background: rgba(0, 122, 204, 0.16);
+  color: #3794ff;
+  flex-shrink: 0;
+}
+[data-theme="light"] .type-pill {
+  color: #005fb8;
 }
 .tree-scroll,
 .props-scroll {
@@ -404,9 +417,14 @@ function startTreeResize(e: PointerEvent) {
   height: 25px;
   padding: 0 7px;
   border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--bg-root);
+  border: 1px solid transparent;
+  background: var(--vsc-input-bg);
   font-size: 11.5px;
+}
+.prop-row input:hover,
+.prop-row select:hover,
+.prop-mini input:hover {
+  border-color: var(--vsc-input-border);
 }
 .prop-mini input[type="color"] {
   padding: 1px 3px;

@@ -1,31 +1,31 @@
 <template>
   <div class="designer-root" tabindex="0" @keydown="onKeydown">
-    <!-- 顶部设计工具条 -->
+    <!-- 极简设计工具条 (32px) -->
     <div class="designer-bar">
       <div class="bar-left">
-        <button class="tb-btn" :class="{ active: showToolbox }" @click="showToolbox = !showToolbox" title="控件箱">
+        <button class="tb-btn" :class="{ active: showToolbox }" @click="showToolbox = !showToolbox" title="切换控件箱">
           <Boxes :size="13" />
-          <span>控件箱</span>
+          <span>控件</span>
         </button>
 
-        <div class="seg-group" title="切换皮肤外观预览">
-          <button class="seg-btn" :class="{ active: skinMode === 'shiba' }" @click="skinMode = 'shiba'">Shiba 扁平</button>
-          <button class="seg-btn" :class="{ active: skinMode === 'native' }" @click="skinMode = 'native'">原生 MSForms</button>
-        </div>
-
-        <div class="seg-group" title="切换 Windows 96dpi / macOS 72dpi 字体与窗口模拟">
+        <div class="seg-group" title="切换 Windows / macOS 窗口与字体模拟">
           <button class="seg-btn" :class="{ active: platformPreview === 'windows' }" @click="platformPreview = 'windows'">Win</button>
           <button class="seg-btn" :class="{ active: platformPreview === 'macos' }" @click="platformPreview = 'macos'">Mac</button>
+        </div>
+
+        <div class="seg-group" title="切换 Shiba 扁平皮肤与原生 MSForms 外观">
+          <button class="seg-btn" :class="{ active: skinMode === 'shiba' }" @click="skinMode = 'shiba'">扁平</button>
+          <button class="seg-btn" :class="{ active: skinMode === 'native' }" @click="skinMode = 'native'">原生</button>
         </div>
 
         <button
           class="tb-btn"
           :class="{ active: interactiveMode }"
           @click="interactiveMode = !interactiveMode"
-          title="交互测试模式：可直接在画布上拖动滑块、切换开关、输入文字"
+          title="交互试玩：可直接在画布上拖动滑块、切换开关、输入文字"
         >
           <MousePointerClick :size="13" />
-          <span>{{ interactiveMode ? '退出交互测试' : '交互试玩' }}</span>
+          <span>{{ interactiveMode ? '退出试玩' : '试玩' }}</span>
         </button>
       </div>
 
@@ -48,23 +48,23 @@
         <span class="bar-sep"></span>
         <select v-model.number="gridSize" class="mini-select" title="网格吸附粒度">
           <option :value="1">无吸附</option>
-          <option :value="4">4px 吸附</option>
-          <option :value="8">8px 吸附</option>
+          <option :value="4">4px</option>
+          <option :value="8">8px</option>
         </select>
 
-        <button class="tb-btn icon-only" :class="{ active: showOutlines }" title="显示所有控件名称轮廓" @click="showOutlines = !showOutlines">
+        <button class="tb-btn icon-only" :class="{ active: showOutlines }" title="显示控件名称轮廓" @click="showOutlines = !showOutlines">
           <Scan :size="13" />
         </button>
 
-        <div class="seg-group">
-          <button v-for="z in [0.75, 1, 1.25]" :key="z" class="seg-btn" :class="{ active: scale === z }" @click="scale = z">
-            {{ Math.round(z * 100) }}%
-          </button>
-        </div>
+        <select v-model.number="scale" class="mini-select" title="画布缩放比例">
+          <option :value="0.75">75%</option>
+          <option :value="0.9">90%</option>
+          <option :value="1">100%</option>
+          <option :value="1.25">125%</option>
+        </select>
 
-        <button class="tb-btn primary" @click="emit('preview-native')" title="在真实 PowerPoint (Win / Mac) 中弹出预览">
-          <Play :size="12" />
-          <span>实机预览</span>
+        <button class="tb-btn icon-only" :class="{ active: showInspector }" title="切换右侧属性面板" @click="showInspector = !showInspector">
+          <SlidersHorizontal :size="13" />
         </button>
       </div>
     </div>
@@ -214,14 +214,15 @@
       </div>
 
       <div
+        v-if="showInspector"
         class="vsc-splitter-v"
         :class="{ dragging: activeSplit === 'inspector' }"
         title="拖动调整属性检查器宽度"
         @pointerdown="startInspectorResize"
       ></div>
 
-      <!-- 右侧大纲与属性检查器 -->
-      <div class="inspector-wrap" :style="{ width: `${inspectorWidth}px` }">
+      <!-- 右侧属性与图层面板 -->
+      <div v-if="showInspector" class="inspector-wrap" :style="{ width: `${inspectorWidth}px` }">
         <PropertyInspector
           :layout="layout"
           :selected-control="primarySelectedControl"
@@ -250,9 +251,9 @@ import {
   MousePointerClick,
   MoveHorizontal,
   MoveVertical,
-  Play,
   Redo2,
   Scan,
+  SlidersHorizontal,
   Undo2,
 } from 'lucide-vue-next'
 import type { FormControl, UserFormLayout } from '../types/ide'
@@ -284,11 +285,12 @@ const emit = defineEmits<{
 }>()
 
 const showToolbox = ref(true)
+const showInspector = ref(true)
 const toolboxViewMode = ref<'icon' | 'preview'>(
   (localStorage.getItem('shiba_toolbox_mode') as 'icon' | 'preview') || 'icon'
 )
-const toolboxWidth = ref<number>(Number(localStorage.getItem('shiba_toolbox_w')) || 200)
-const inspectorWidth = ref<number>(Number(localStorage.getItem('shiba_inspector_w')) || 260)
+const toolboxWidth = ref<number>(Number(localStorage.getItem('shiba_toolbox_w')) || 176)
+const inspectorWidth = ref<number>(Number(localStorage.getItem('shiba_inspector_w')) || 242)
 const activeSplit = ref<'toolbox' | 'inspector' | null>(null)
 
 function setToolboxMode(mode: 'icon' | 'preview') {
@@ -763,35 +765,36 @@ function onKeydown(e: KeyboardEvent) {
   outline: none;
 }
 .designer-bar {
+  height: 32px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 10px;
+  padding: 0 10px;
   gap: 8px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
 }
 .bar-left,
 .bar-right {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 5px;
 }
 .bar-sep {
   width: 1px;
-  height: 16px;
+  height: 14px;
   background: var(--border);
   margin: 0 2px;
 }
 .mini-select {
-  height: 25px;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--bg-root);
-  padding: 0 6px;
-  font-size: 11.5px;
+  height: 22px;
+  border-radius: 3px;
+  border: 1px solid var(--vsc-border-strong);
+  background: var(--vsc-input-bg);
+  padding: 0 5px;
+  font-size: 11px;
+  color: var(--text-main);
 }
 
 .designer-body {
@@ -908,7 +911,7 @@ function onKeydown(e: KeyboardEvent) {
   align-items: flex-start;
   justify-content: center;
   padding: 28px;
-  background: radial-gradient(hsl(var(--sh-foreground) / 0.08) 1px, transparent 1px);
+  background: radial-gradient(hsl(var(--sh-foreground) / 0.055) 1px, transparent 1px);
   background-size: 16px 16px;
 }
 

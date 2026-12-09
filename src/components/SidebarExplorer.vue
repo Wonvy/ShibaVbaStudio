@@ -22,7 +22,7 @@
     <!-- 搜索过滤 -->
     <div class="sb-search-wrap">
       <Search :size="12" class="sb-search-ic" />
-      <input v-model="query" type="text" class="sb-search" placeholder="筛选模块、窗体、过程..." />
+      <input v-model="query" type="text" class="sb-search" placeholder="筛选文件…" />
     </div>
 
     <!-- 分组资源树 -->
@@ -32,15 +32,14 @@
         <div class="sb-group-head" @click="toggle('forms')">
           <span class="sb-group-left">
             <span class="sb-chev">
-              <ChevronDown v-if="!collapsed.forms" :size="13" />
-              <ChevronRight v-else :size="13" />
+              <ChevronDown v-if="!collapsed.forms" :size="12" />
+              <ChevronRight v-else :size="12" />
             </span>
-            <AppWindow :size="13" class="grp-ic accent-ic" />
-            <span class="sb-group-title">用户窗体 (.form.json + .vba)</span>
+            <span class="sb-group-title">窗体</span>
           </span>
           <span class="sb-group-right">
-            <span class="badge-count">{{ forms.length }}</span>
             <button class="sb-mini-add" title="新建跨平台窗体" @click.stop="emit('create-component', 'form')">+</button>
+            <span class="badge-count">{{ forms.length }}</span>
           </span>
         </div>
         <div v-show="!collapsed.forms" class="sb-items">
@@ -51,12 +50,11 @@
             :class="{ active: activeKey === `comp:${comp.name}` }"
             @click="emit('select-component', comp)"
           >
-            <AppWindow :size="13" class="item-ic" />
+            <AppWindow :size="13" class="item-ic accent-ic" />
             <span class="item-name">{{ comp.name }}</span>
             <span v-if="formActiveXCount(comp.name) > 0" class="badge-count danger" title="含 Windows ActiveX 控件">
               AX {{ formActiveXCount(comp.name) }}
             </span>
-            <span v-else-if="comp.formLayout" class="item-meta">{{ comp.formLayout.controls.length }}</span>
           </button>
         </div>
       </div>
@@ -66,15 +64,14 @@
         <div class="sb-group-head" @click="toggle('modules')">
           <span class="sb-group-left">
             <span class="sb-chev">
-              <ChevronDown v-if="!collapsed.modules" :size="13" />
-              <ChevronRight v-else :size="13" />
+              <ChevronDown v-if="!collapsed.modules" :size="12" />
+              <ChevronRight v-else :size="12" />
             </span>
-            <FileCode2 :size="13" class="grp-ic" />
-            <span class="sb-group-title">标准模块 (.bas)</span>
+            <span class="sb-group-title">模块</span>
           </span>
           <span class="sb-group-right">
-            <span class="badge-count">{{ modules.length }}</span>
             <button class="sb-mini-add" title="新建标准模块" @click.stop="emit('create-component', 'module')">+</button>
+            <span class="badge-count">{{ modules.length }}</span>
           </span>
         </div>
         <div v-show="!collapsed.modules" class="sb-items">
@@ -97,15 +94,14 @@
         <div class="sb-group-head" @click="toggle('classes')">
           <span class="sb-group-left">
             <span class="sb-chev">
-              <ChevronDown v-if="!collapsed.classes" :size="13" />
-              <ChevronRight v-else :size="13" />
+              <ChevronDown v-if="!collapsed.classes" :size="12" />
+              <ChevronRight v-else :size="12" />
             </span>
-            <Box :size="13" class="grp-ic" />
-            <span class="sb-group-title">类模块 (.cls)</span>
+            <span class="sb-group-title">类模块</span>
           </span>
           <span class="sb-group-right">
-            <span class="badge-count">{{ classes.length }}</span>
             <button class="sb-mini-add" title="新建类模块" @click.stop="emit('create-component', 'class')">+</button>
+            <span class="badge-count">{{ classes.length }}</span>
           </span>
         </div>
         <div v-show="!collapsed.classes" class="sb-items">
@@ -127,11 +123,10 @@
         <div class="sb-group-head" @click="toggle('meta')">
           <span class="sb-group-left">
             <span class="sb-chev">
-              <ChevronDown v-if="!collapsed.meta" :size="13" />
-              <ChevronRight v-else :size="13" />
+              <ChevronDown v-if="!collapsed.meta" :size="12" />
+              <ChevronRight v-else :size="12" />
             </span>
-            <Settings2 :size="13" class="grp-ic" />
-            <span class="sb-group-title">工程与功能区</span>
+            <span class="sb-group-title">配置</span>
           </span>
         </div>
         <div v-show="!collapsed.meta" class="sb-items">
@@ -155,22 +150,6 @@
         </div>
       </div>
     </div>
-
-    <!-- 底部健康状态与快捷入口 -->
-    <div class="sb-footer">
-      <button
-        class="sb-health-btn"
-        :class="{ danger: workspace.activexFindings.length > 0 }"
-        @click="emit('open-activex-doctor')"
-      >
-        <ShieldAlert v-if="workspace.activexFindings.length > 0" :size="13" />
-        <ShieldCheck v-else :size="13" />
-        <span v-if="workspace.activexFindings.length > 0">
-          发现 {{ workspace.activexFindings.length }} 个 ActiveX — 一键重绘
-        </span>
-        <span v-else>零 ActiveX · Mac 就绪</span>
-      </button>
-    </div>
   </aside>
 </template>
 
@@ -189,9 +168,6 @@ import {
   LayoutGrid,
   PackageOpen,
   Search,
-  Settings2,
-  ShieldAlert,
-  ShieldCheck,
 } from 'lucide-vue-next'
 import type { ComponentKind, VbaComponent, WorkspaceState } from '../types/ide'
 
@@ -251,8 +227,8 @@ const compDiagCount = (compName: string) =>
   user-select: none;
 }
 .sb-header {
-  height: 35px;
-  padding: 0 8px 0 12px;
+  height: 32px;
+  padding: 0 6px 0 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -289,24 +265,27 @@ const compDiagCount = (compName: string) =>
 
 .sb-search-wrap {
   position: relative;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
+  padding: 6px 8px 4px;
 }
 .sb-search-ic {
   position: absolute;
-  left: 15px;
+  left: 16px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--text-muted);
+  opacity: 0.7;
 }
 .sb-search {
   width: 100%;
   height: 24px;
   padding: 0 8px 0 24px;
-  border-radius: 2px;
-  border: 1px solid var(--vsc-input-border);
+  border-radius: 4px;
+  border: 1px solid transparent;
   background: var(--vsc-input-bg);
   font-size: 11.5px;
+}
+.sb-search:hover {
+  border-color: var(--vsc-input-border);
 }
 
 .sb-tree {
@@ -375,6 +354,11 @@ const compDiagCount = (compName: string) =>
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  opacity: 0;
+  transition: opacity 0.12s, background 0.1s;
+}
+.sb-group-head:hover .sb-mini-add {
+  opacity: 1;
 }
 .sb-mini-add:hover {
   background: var(--vsc-btn-secondary);
@@ -419,30 +403,4 @@ const compDiagCount = (compName: string) =>
 .sb-item.active .item-ic { color: var(--vsc-list-active-fg); }
 .sb-item.active .item-meta { color: rgba(255, 255, 255, 0.78); }
 .item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item-meta { font-size: 10.5px; color: var(--text-muted); flex-shrink: 0; min-width: 18px; text-align: right; }
-
-.sb-footer {
-  padding: 8px;
-  border-top: 1px solid var(--border);
-  background: var(--bg-surface);
-}
-.sb-health-btn {
-  width: 100%;
-  height: 30px;
-  border-radius: 5px;
-  border: 1px solid hsl(var(--sh-success) / 0.4);
-  background: hsl(var(--sh-success) / 0.12);
-  color: var(--success);
-  font-size: 11.5px;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-.sb-health-btn.danger {
-  border-color: hsl(var(--sh-destructive) / 0.5);
-  background: hsl(var(--sh-destructive) / 0.14);
-  color: var(--danger);
-}
 </style>

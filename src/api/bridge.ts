@@ -239,6 +239,48 @@ export async function revealInFileManager(path: string): Promise<void> {
   return tauriInvoke<void>('reveal_in_file_manager', { path })
 }
 
+export async function windowMinimize(): Promise<void> {
+  if (!isTauriEnv()) return
+  const { getCurrentWindow } = await import('@tauri-apps/api/window')
+  await getCurrentWindow().minimize()
+}
+
+export async function windowToggleMaximize(): Promise<boolean> {
+  if (!isTauriEnv()) return false
+  const { getCurrentWindow } = await import('@tauri-apps/api/window')
+  const win = getCurrentWindow()
+  await win.toggleMaximize()
+  return win.isMaximized()
+}
+
+export async function windowClose(): Promise<void> {
+  if (!isTauriEnv()) return
+  const { getCurrentWindow } = await import('@tauri-apps/api/window')
+  await getCurrentWindow().close()
+}
+
+export async function windowIsMaximized(): Promise<boolean> {
+  if (!isTauriEnv()) return false
+  const { getCurrentWindow } = await import('@tauri-apps/api/window')
+  return getCurrentWindow().isMaximized()
+}
+
+export async function windowStartDragging(): Promise<void> {
+  if (!isTauriEnv()) return
+  const { getCurrentWindow } = await import('@tauri-apps/api/window')
+  await getCurrentWindow().startDragging()
+}
+
+export async function listenWindowMaximized(cb: (maximized: boolean) => void): Promise<() => void> {
+  if (!isTauriEnv()) return () => {}
+  const { getCurrentWindow } = await import('@tauri-apps/api/window')
+  const win = getCurrentWindow()
+  cb(await win.isMaximized())
+  return win.onResized(async () => {
+    cb(await win.isMaximized())
+  })
+}
+
 /** Official ShibaVBA Studio Showcase workspace (Web-Style All-Controls Form + 9 Common Cross-Platform VBA Libraries) */
 export function createDemoWorkspace(): WorkspaceState {
   const studioLayout = JSON.parse(tplFrmStudioJsonRaw) as UserFormLayout

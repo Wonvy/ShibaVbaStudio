@@ -8,16 +8,16 @@
       <div class="console-tabs">
         <button class="ctab" :class="{ active: tab === 'logs' }" @click="selectTab('logs')">
           <Terminal :size="12" />
-          <span>构建与运行输出</span>
+          <span>输出</span>
         </button>
         <button class="ctab" :class="{ active: tab === 'diagnostics' }" @click="selectTab('diagnostics')">
           <AlertTriangle :size="12" />
-          <span>Mac 兼容性体检</span>
+          <span>诊断</span>
           <span v-if="diagnostics.length > 0" class="badge-count warn">{{ diagnostics.length }}</span>
         </button>
         <button class="ctab" :class="{ active: tab === 'artifacts' }" @click="selectTab('artifacts')">
           <Package :size="12" />
-          <span>编译产物 (dist)</span>
+          <span>产物</span>
           <span v-if="lastBuild?.outputs?.length" class="badge-count">{{ lastBuild.outputs.length }}</span>
         </button>
       </div>
@@ -141,17 +141,20 @@ function selectTab(next: 'logs' | 'diagnostics' | 'artifacts') {
   flex-direction: column;
 }
 .console-root.collapsed {
-  height: 32px;
+  height: 28px;
   border-top: 1px solid var(--border);
 }
 .console-bar {
-  height: 32px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border);
+}
+.console-root.collapsed .console-bar {
+  border-bottom: none;
 }
 .console-tabs,
 .console-actions {

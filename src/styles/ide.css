@@ -63,16 +63,21 @@ textarea:focus {
   width: 100vw;
   height: 100vh;
   background: var(--bg-root);
+  border: 1px solid var(--border);
 }
 
-/* ==================== VS Code Title Bar (35px) ==================== */
+.ide-shell.is-maximized {
+  border: none;
+}
+
+/* ==================== Unified Frameless Title Bar (38px) ==================== */
 .ide-topbar {
-  height: 36px;
+  height: 38px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 10px;
+  padding: 0 0 0 12px;
   background: var(--vsc-titlebar-bg);
   border-bottom: 1px solid var(--border);
   gap: 8px;
@@ -82,13 +87,14 @@ textarea:focus {
 .brand-group {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
+  position: relative;
 }
 
 .brand-dot {
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
   border-radius: 4px;
   background: linear-gradient(135deg, #0098ff, #0066b8);
   color: #fff;
@@ -96,38 +102,154 @@ textarea:focus {
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  font-size: 10px;
+  font-size: 9.5px;
   letter-spacing: -0.4px;
   flex-shrink: 0;
 }
 
 .brand-title {
   font-weight: 600;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-main);
   white-space: nowrap;
 }
 
-.brand-pill {
-  font-size: 10.5px;
-  padding: 1px 7px;
-  border-radius: 3px;
-  background: rgba(0, 122, 204, 0.14);
-  color: #3794ff;
-  border: 1px solid rgba(0, 122, 204, 0.35);
+.title-proj-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  margin-left: 2px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  transition: background 0.1s, color 0.1s;
+}
+
+.title-proj-btn:hover,
+.title-proj-btn.open {
+  background: var(--vsc-list-hover);
+  color: var(--text-main);
+}
+
+.title-menu-pop {
+  position: absolute;
+  top: 32px;
+  left: 0;
+  min-width: 210px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--vsc-sidebar-bg);
+  border: 1px solid var(--vsc-border-strong);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  z-index: 250;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.title-menu-item {
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+
+.title-menu-item:hover {
+  background: var(--vsc-list-hover);
+}
+
+.title-menu-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 6px;
+}
+
+.topbar-drag-center {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 60px;
+}
+
+.title-file-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 340px;
+  height: 22px;
+  padding: 0 12px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  pointer-events: none;
 }
 
-[data-theme="light"] .brand-pill {
-  color: #005fb8;
-  background: rgba(0, 122, 204, 0.1);
+[data-theme="light"] .title-file-pill {
+  background: rgba(0, 0, 0, 0.035);
+  border-color: rgba(0, 0, 0, 0.07);
 }
 
-.topbar-center,
 .topbar-right {
   display: flex;
   align-items: center;
+  height: 100%;
   gap: 4px;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+}
+
+.win-controls {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  margin-left: 2px;
+  border-left: 1px solid var(--border);
+}
+
+.win-ctrl-btn {
+  width: 44px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.1s, color 0.1s;
+}
+
+.win-ctrl-btn:hover {
+  background: var(--vsc-list-hover);
+  color: var(--text-main);
+}
+
+.win-ctrl-btn.close:hover {
+  background: #e81123;
+  color: #ffffff;
 }
 
 /* VS Code 扁平命令栏按钮 */
@@ -212,7 +334,7 @@ textarea:focus {
 }
 
 .vscode-activitybar {
-  width: 48px;
+  width: 42px;
   flex-shrink: 0;
   background: var(--vsc-activitybar-bg);
   border-right: 1px solid var(--border);
@@ -220,7 +342,7 @@ textarea:focus {
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  padding: 4px 0 6px;
+  padding: 6px 0;
   user-select: none;
 }
 
@@ -235,8 +357,8 @@ textarea:focus {
 
 .vsc-act-btn {
   position: relative;
-  width: 48px;
-  height: 44px;
+  width: 42px;
+  height: 38px;
   border: none;
   background: transparent;
   color: var(--vsc-activitybar-inactive);
@@ -296,9 +418,9 @@ textarea:focus {
   background: var(--vsc-editor-bg);
 }
 
-/* ==================== VS Code Editor Tab Bar (35px) ==================== */
+/* ==================== Minimal Editor Tab Bar (32px) ==================== */
 .editor-header {
-  height: 35px;
+  height: 32px;
   flex-shrink: 0;
   display: flex;
   align-items: stretch;
@@ -509,7 +631,7 @@ textarea:focus {
   background: rgba(0, 122, 204, 0.065);
 }
 
-/* ==================== Iconic VS Code Blue Status Bar (22px) ==================== */
+/* ==================== Quiet VS Code Modern Status Bar (22px) ==================== */
 .ide-statusbar {
   height: 22px;
   flex-shrink: 0;
@@ -519,6 +641,7 @@ textarea:focus {
   padding: 0 10px 0 0;
   background: var(--vsc-statusbar-bg);
   color: var(--vsc-statusbar-fg);
+  border-top: 1px solid var(--border);
   font-size: 11px;
   user-select: none;
 }
@@ -526,20 +649,27 @@ textarea:focus {
 .status-group {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   height: 100%;
 }
 
 .status-remote-pill {
   height: 100%;
-  padding: 0 10px;
-  background: var(--vsc-statusbar-remote);
-  color: #ffffff;
+  padding: 0 9px;
+  background: rgba(0, 122, 204, 0.18);
+  color: #3794ff;
   font-weight: 600;
-  font-size: 11px;
+  font-size: 10.5px;
+  letter-spacing: 0.3px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  border-right: 1px solid var(--border);
+}
+
+[data-theme="light"] .status-remote-pill {
+  background: rgba(0, 122, 204, 0.1);
+  color: #005fb8;
 }
 
 .status-item {
@@ -548,11 +678,21 @@ textarea:focus {
   gap: 4px;
   height: 100%;
   padding: 0 5px;
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--vsc-statusbar-fg);
+  transition: background 0.1s, color 0.1s;
 }
 
 .status-item:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--vsc-list-hover);
+  color: var(--text-main);
+}
+
+.status-item.warn {
+  color: var(--warning);
+}
+
+.status-item.ok {
+  color: var(--success);
 }
 
 .badge-count {

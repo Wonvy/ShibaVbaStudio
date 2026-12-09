@@ -1,86 +1,148 @@
 <template>
-  <div class="ide-shell" :data-theme="theme" @keydown="onGlobalKeydown">
-    <!-- 顶部主工作栏 -->
-    <header class="ide-topbar">
-      <div class="brand-group">
-        <span class="brand-dot">SV</span>
-        <span class="brand-title">ShibaVBA Studio</span>
-        <span class="brand-pill">Win &amp; Mac 跨平台 · Git 模块化</span>
-      </div>
+  <div
+    class="ide-shell"
+    :class="{ 'is-maximized': isMaximized }"
+    :data-theme="theme"
+    @keydown="onGlobalKeydown"
+    @click="projectMenuOpen = false"
+  >
+    <!-- 无边框一体化顶部栏（支持原生拖动、双击最大化、右上角自绘窗口控制按钮） -->
+    <header class="ide-topbar" data-tauri-drag-region @dblclick.self="handleToggleMaximize">
+      <div class="brand-group" @click.stop>
+        <span class="brand-dot" data-tauri-drag-region>SV</span>
+        <span class="brand-title" data-tauri-drag-region>ShibaVBA</span>
 
-      <div class="topbar-center">
-        <button class="tb-btn" @click="handleOpenWorkspace" title="打开模块化 Git 工程目录">
-          <FolderOpen :size="13" />
-          <span>打开工程</span>
-        </button>
-        <button class="tb-btn" @click="openUnpackModal" title="将现有 .pptm/.ppam 一键拆包为 Git 小文件模块">
-          <PackageOpen :size="13" />
-          <span>解包 .pptm</span>
-        </button>
-        <button class="tb-btn" @click="handleSyncFromPackage" title="将在 Office VBE 改过的 .pptm 代码反向同步回 Git 源码">
-          <RefreshCw :size="13" />
-          <span>VBE 回写同步</span>
-        </button>
         <button
-          class="tb-btn"
-          :class="{ warn: workspace.activexFindings.length > 0 }"
-          @click="showActiveXModal = true"
+          type="button"
+          class="title-proj-btn"
+          :class="{ open: projectMenuOpen }"
+          title="工程操作（打开 / 新建 / 解包 / VBE 同步）"
+          @click="projectMenuOpen = !projectMenuOpen"
         >
-          <ShieldAlert :size="13" />
-          <span>ActiveX 重绘 ({{ workspace.activexFindings.length }})</span>
+          <span>{{ workspace.manifest.name }}</span>
+          <ChevronDown :size="12" />
         </button>
+
+        <div v-if="projectMenuOpen" class="title-menu-pop">
+          <button type="button" class="title-menu-item" @click="runMenuAction(handleOpenWorkspace)">
+            <FolderOpen :size="13" />
+            <span>打开模块化工程目录…</span>
+          </button>
+          <button type="button" class="title-menu-item" @click="runMenuAction(openInitModal)">
+            <FolderPlus :size="13" />
+            <span>新建官方示例工程…</span>
+          </button>
+          <div class="title-menu-sep"></div>
+          <button type="button" class="title-menu-item" @click="runMenuAction(openUnpackModal)">
+            <PackageOpen :size="13" />
+            <span>从 .pptm / .ppam 解包…</span>
+          </button>
+          <button type="button" class="title-menu-item" @click="runMenuAction(handleSyncFromPackage)">
+            <RefreshCw :size="13" />
+            <span>VBE 源码反向回写同步…</span>
+          </button>
+          <div class="title-menu-sep"></div>
+          <button type="button" class="title-menu-item" @click="runMenuAction(() => (showActiveXModal = true))">
+            <ShieldAlert :size="13" />
+            <span>ActiveX 跨平台体检 ({{ workspace.activexFindings.length }})</span>
+          </button>
+        </div>
       </div>
 
+      <!-- 中央可拖动标题胶囊 -->
+      <div class="topbar-drag-center" data-tauri-drag-region @dblclick="handleToggleMaximize">
+        <span class="title-file-pill">
+          <span>{{ activeTitle }}</span>
+          <span v-if="isDirty" class="crumb-dirty" style="width: 6px; height: 6px"></span>
+        </span>
+      </div>
+
+      <!-- 右侧精简核心动作 + 自绘窗口控制 -->
       <div class="topbar-right">
-        <button class="tb-btn" :disabled="!isDirty || isSaving" @click="handleSave" title="保存当前文件 (Ctrl/Cmd+S)">
-          <Save :size="13" />
-          <span>{{ isSaving ? '保存中' : '保存' }}</span>
-        </button>
-        <button class="tb-btn primary" :disabled="isBuilding" @click="handleBuild" title="离线纯二进制编译为 .pptm / .ppam (F7)">
-          <Hammer :size="13" />
-          <span>{{ isBuilding ? '编译中...' : '编译 .pptm/.ppam' }}</span>
-        </button>
-        <button
-          v-if="hasSelectedCode"
-          class="tb-btn run-sel-btn"
-          :disabled="isRunning"
-          @click="handleRunSelection"
-          title="在真实 Office 中执行编辑器当前选中的 VBA 代码片段 (Shift+F5)"
-        >
-          <Play :size="12" />
-          <span>运行选中代码 (L{{ selectedCode.startLine }}{{ selectedCode.endLine > selectedCode.startLine ? '-' + selectedCode.endLine : '' }})</span>
-        </button>
-        <button
-          class="tb-btn success"
-          :disabled="isRunning"
-          @click="() => handleRunActive()"
-          title="在真实 Office (Win / Mac) 运行当前光标所在宏或预览窗体 (F5)"
-        >
-          <Play :size="13" />
-          <span>{{ runActiveLabel }}</span>
-        </button>
-        <button class="tb-btn" :class="{ active: showAi }" @click="showAi = !showAi" title="AI 跨平台助手">
-          <Wand2 :size="13" />
-          <span>AI</span>
-        </button>
-        <button class="tb-btn icon-only" :title="theme === 'dark' ? '切换浅色主题' : '切换深色主题'" @click="toggleTheme">
-          <Sun v-if="theme === 'dark'" :size="14" />
-          <Moon v-else :size="14" />
-        </button>
+        <div class="topbar-actions">
+          <button
+            class="tb-btn"
+            :class="{ active: isDirty }"
+            :disabled="!isDirty || isSaving"
+            @click="handleSave"
+            title="保存当前文件 (Ctrl/Cmd+S)"
+          >
+            <Save :size="13" />
+            <span>{{ isSaving ? '保存中' : '保存' }}</span>
+          </button>
+
+          <button
+            class="tb-btn primary"
+            :disabled="isBuilding"
+            @click="handleBuild"
+            title="离线编译为 .pptm / .ppam (F7)"
+          >
+            <Hammer :size="13" />
+            <span>{{ isBuilding ? '编译中' : '编译' }}</span>
+          </button>
+
+          <button
+            v-if="hasSelectedCode"
+            class="tb-btn run-sel-btn"
+            :disabled="isRunning"
+            @click="handleRunSelection"
+            title="运行选中的 VBA 代码片段 (Shift+F5)"
+          >
+            <Play :size="12" />
+            <span>运行选中</span>
+          </button>
+
+          <button
+            class="tb-btn success"
+            :disabled="isRunning"
+            @click="() => handleRunActive()"
+            title="在真实 Office 中运行当前宏或预览窗体 (F5)"
+          >
+            <Play :size="12" />
+            <span>{{ runActiveLabel }}</span>
+          </button>
+
+          <button
+            class="tb-btn icon-only"
+            :class="{ active: !consoleCollapsed }"
+            title="切换底部输出面板"
+            @click="consoleCollapsed = !consoleCollapsed"
+          >
+            <PanelBottom :size="14" />
+          </button>
+        </div>
+
+        <div class="win-controls" aria-label="Window Controls">
+          <button type="button" class="win-ctrl-btn" title="最小化" @click="handleMinimize">
+            <Minus :size="14" :stroke-width="1.6" />
+          </button>
+          <button
+            type="button"
+            class="win-ctrl-btn"
+            :title="isMaximized ? '向下还原' : '最大化'"
+            @click="handleToggleMaximize"
+          >
+            <Copy v-if="isMaximized" :size="12" :stroke-width="1.6" />
+            <Square v-else :size="12" :stroke-width="1.6" />
+          </button>
+          <button type="button" class="win-ctrl-btn close" title="关闭" @click="handleCloseWindow">
+            <X :size="15" :stroke-width="1.6" />
+          </button>
+        </div>
       </div>
     </header>
 
-    <!-- 主体：VS Code Activity Bar + 左侧工程树 + 中央编辑/窗体设计器 + 右侧 AI 助手 -->
+    <!-- 主体：极简活动栏 + 左侧工程树 + 中央编辑/窗体设计器 + 右侧 AI 助手 -->
     <div class="ide-body">
       <nav class="vscode-activitybar" aria-label="Activity Bar">
         <div class="vsc-act-top">
           <button
             class="vsc-act-btn"
             :class="{ active: showSidebar }"
-            title="资源管理器 (Explorer)"
+            title="资源管理器"
             @click="showSidebar = !showSidebar"
           >
-            <Files :size="20" :stroke-width="1.6" />
+            <Files :size="18" :stroke-width="1.5" />
           </button>
           <button
             class="vsc-act-btn"
@@ -88,52 +150,45 @@
             title="右侧代码大纲（位于代码缩略图左侧）"
             @click="toggleOutlineFromBar"
           >
-            <ListTree :size="20" :stroke-width="1.6" />
+            <ListTree :size="18" :stroke-width="1.5" />
           </button>
           <button
             class="vsc-act-btn"
             :class="{ active: isFormActive && formViewMode !== 'code' }"
-            title="可视化窗体设计器 (Form Designer)"
+            title="可视化窗体设计器"
             @click="focusFormDesigner"
           >
-            <LayoutGrid :size="20" :stroke-width="1.6" />
+            <LayoutGrid :size="18" :stroke-width="1.5" />
           </button>
           <button
             class="vsc-act-btn"
             :class="{ active: showActiveXModal }"
-            title="ActiveX 跨平台重绘体检"
+            title="ActiveX 跨平台体检"
             @click="showActiveXModal = true"
           >
-            <ShieldAlert :size="20" :stroke-width="1.6" />
+            <ShieldAlert :size="18" :stroke-width="1.5" />
             <span v-if="workspace.activexFindings.length > 0" class="vsc-act-badge warn">
               {{ workspace.activexFindings.length }}
             </span>
           </button>
           <button
             class="vsc-act-btn"
-            title="离线编译 .pptm / .ppam (F7)"
-            @click="handleBuild"
-          >
-            <Hammer :size="20" :stroke-width="1.6" />
-          </button>
-          <button
-            class="vsc-act-btn"
             :class="{ active: showAi }"
-            title="AI 跨平台 VBA 助手"
+            title="AI 跨平台助手"
             @click="showAi = !showAi"
           >
-            <Wand2 :size="20" :stroke-width="1.6" />
+            <Wand2 :size="18" :stroke-width="1.5" />
           </button>
         </div>
 
         <div class="vsc-act-bottom">
           <button
             class="vsc-act-btn"
-            :title="theme === 'dark' ? '切换为 VS Code Light Modern' : '切换为 VS Code Dark Modern'"
+            :title="theme === 'dark' ? '切换浅色主题' : '切换深色主题'"
             @click="toggleTheme"
           >
-            <Sun v-if="theme === 'dark'" :size="19" :stroke-width="1.6" />
-            <Moon v-else :size="19" :stroke-width="1.6" />
+            <Sun v-if="theme === 'dark'" :size="17" :stroke-width="1.5" />
+            <Moon v-else :size="17" :stroke-width="1.5" />
           </button>
         </div>
       </nav>
@@ -163,15 +218,13 @@
       ></div>
 
       <main class="ide-center">
-        <!-- 文件面包屑 & 窗体视图切换条 -->
+        <!-- 极简文件标签条 -->
         <div class="editor-header">
           <div class="editor-crumb">
-            <span class="crumb-kind">{{ activeKindLabel }}</span>
             <strong>{{ activeTitle }}</strong>
             <span v-if="activeMacroBreadcrumb" class="crumb-symbol" :title="`当前宏: ${activeMacroBreadcrumb.signature}`">
               › {{ activeMacroBreadcrumb.name }}()
             </span>
-            <span v-else-if="activeRelPath" style="color: var(--text-muted); font-size: 11px">{{ activeRelPath }}</span>
             <span v-if="isDirty" class="crumb-dirty" title="有未保存更改"></span>
           </div>
 
@@ -187,21 +240,10 @@
               </option>
             </select>
 
-            <button
-              v-if="hasSelectedCode"
-              class="tb-btn run-sel-btn"
-              :disabled="isRunning"
-              @click="handleRunSelection"
-              title="运行选中的 VBA 代码 (Shift+F5)"
-            >
-              <Play :size="11" />
-              <span>运行选中</span>
-            </button>
-
             <div v-if="activeComponent?.kind === 'form'" class="seg-group">
-              <button class="seg-btn" :class="{ active: formViewMode === 'code' }" @click="formViewMode = 'code'">代码</button>
+              <button class="seg-btn" :class="{ active: formViewMode === 'design' }" @click="formViewMode = 'design'">设计</button>
               <button class="seg-btn" :class="{ active: formViewMode === 'split' }" @click="formViewMode = 'split'">分屏</button>
-              <button class="seg-btn" :class="{ active: formViewMode === 'design' }" @click="formViewMode = 'design'">窗体设计器</button>
+              <button class="seg-btn" :class="{ active: formViewMode === 'code' }" @click="formViewMode = 'code'">代码</button>
             </div>
           </div>
         </div>
@@ -334,24 +376,35 @@
       </div>
     </div>
 
-    <!-- 底部 VS Code 状态栏 -->
+    <!-- 极简低噪状态栏 -->
     <footer class="ide-statusbar">
       <div class="status-group">
-        <span class="status-remote-pill">
-          <span>{{ platformInfo.os.toUpperCase() }}</span>
-          <span style="opacity: 0.85">{{ platformInfo.arch }}</span>
+        <span class="status-remote-pill">{{ platformInfo.os.toUpperCase() }}</span>
+        <span
+          class="status-item"
+          :class="workspace.activexFindings.length > 0 ? 'warn' : 'ok'"
+          style="cursor: pointer"
+          title="查看 ActiveX 跨平台体检"
+          @click="showActiveXModal = true"
+        >
+          {{ workspace.activexFindings.length > 0 ? `ActiveX ${workspace.activexFindings.length}` : '✓ 0 ActiveX' }}
         </span>
-        <span class="status-item" @click="showActiveXModal = true" style="cursor: pointer" title="查看 ActiveX 跨平台迁移项">
-          ActiveX: {{ workspace.activexFindings.length }}
+        <span
+          class="status-item"
+          :class="{ warn: workspace.diagnostics.length > 0 }"
+          style="cursor: pointer"
+          title="查看 Mac 兼容性诊断"
+          @click="consoleCollapsed = false"
+        >
+          诊断 {{ workspace.diagnostics.length }}
         </span>
-        <span class="status-item">Mac 诊断: {{ workspace.diagnostics.length }}</span>
-        <span class="status-item">引用: {{ workspace.manifest.references.join(', ') }}</span>
       </div>
       <div class="status-group">
-        <span class="status-item">Ln {{ cursorPos.line }}, Col {{ cursorPos.col }}</span>
-        <span class="status-item">UTF-8 → CP{{ workspace.manifest.targetCodePage }}</span>
+        <span v-if="!isFormActive || formViewMode !== 'design'" class="status-item">
+          Ln {{ cursorPos.line }}, Col {{ cursorPos.col }}
+        </span>
         <span class="status-item">{{ editorLanguage.toUpperCase() }}</span>
-        <span class="status-item">{{ platformInfo.runnerDescription }}</span>
+        <span class="status-item">UTF-8</span>
       </div>
     </footer>
 
@@ -471,19 +524,26 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
+  ChevronDown,
+  Copy,
   Files,
   FolderOpen,
+  FolderPlus,
   Hammer,
   LayoutGrid,
   ListTree,
+  Minus,
   Moon,
   PackageOpen,
+  PanelBottom,
   Play,
   RefreshCw,
   Save,
   ShieldAlert,
+  Square,
   Sun,
   Wand2,
+  X,
 } from 'lucide-vue-next'
 import type {
   BuildReport,
@@ -540,16 +600,35 @@ const showActiveXModal = ref(false)
 const showAi = ref(false)
 const showSidebar = ref(true)
 const outlineCollapsed = ref(false)
+const projectMenuOpen = ref(false)
+const isMaximized = ref(false)
 const stageRef = ref<HTMLElement | null>(null)
 
 // 可拖拽面板尺寸（持久化到 localStorage）
-const sidebarWidth = ref<number>(Number(localStorage.getItem('shiba_sidebar_w')) || 248)
-const outlineWidth = ref<number>(Number(localStorage.getItem('shiba_outline_w')) || 218)
+const sidebarWidth = ref<number>(Number(localStorage.getItem('shiba_sidebar_w')) || 222)
+const outlineWidth = ref<number>(Number(localStorage.getItem('shiba_outline_w')) || 204)
 const splitRatio = ref<number>(Number(localStorage.getItem('shiba_split_ratio')) || 0.48)
-const consoleHeight = ref<number>(Number(localStorage.getItem('shiba_console_h')) || 175)
-const consoleCollapsed = ref(false)
-const aiWidth = ref<number>(Number(localStorage.getItem('shiba_ai_w')) || 310)
+const consoleHeight = ref<number>(Number(localStorage.getItem('shiba_console_h')) || 156)
+const consoleCollapsed = ref(true)
+const aiWidth = ref<number>(Number(localStorage.getItem('shiba_ai_w')) || 300)
 const activeSplit = ref<'sidebar' | 'outline' | 'split' | 'console' | 'ai' | null>(null)
+
+function runMenuAction(fn: () => void) {
+  projectMenuOpen.value = false
+  fn()
+}
+
+async function handleMinimize() {
+  await api.windowMinimize()
+}
+
+async function handleToggleMaximize() {
+  isMaximized.value = await api.windowToggleMaximize()
+}
+
+async function handleCloseWindow() {
+  await api.windowClose()
+}
 
 function bindDrag(
   kind: 'sidebar' | 'outline' | 'split' | 'console' | 'ai',
@@ -763,14 +842,14 @@ const hasSelectedCode = computed(
 )
 
 const runActiveLabel = computed(() => {
-  if (activeComponent.value?.kind === 'form') return '实机预览窗体'
+  if (activeComponent.value?.kind === 'form') return '预览'
   if (activeComponent.value?.kind === 'module') {
     const cur = cursorSymbol.value
     const targetSub =
       cur && cur.isDirectlyRunnable ? cur.name : selectedSub.value || runnableMacros.value[0]?.name
-    if (targetSub) return `运行 ${targetSub}()`
+    if (targetSub) return `运行 ${targetSub}`
   }
-  return '实机运行'
+  return '运行'
 })
 
 function onEditorCursorChange(pos: { line: number; col: number }) {
@@ -1065,6 +1144,7 @@ async function confirmInitWorkspace() {
 async function handleBuild() {
   if (isBuilding.value) return
   if (isDirty.value) await handleSave()
+  consoleCollapsed.value = false
   isBuilding.value = true
   log(`开始跨平台纯二进制编译 [${workspace.value.manifest.name}]...`)
   try {
@@ -1088,6 +1168,7 @@ async function handleBuild() {
 async function handleRunActive(overrideSub?: string) {
   if (!activeComponent.value || isRunning.value) return
   if (isDirty.value) await handleSave()
+  consoleCollapsed.value = false
   isRunning.value = true
   const isForm = activeComponent.value.kind === 'form' && !overrideSub
   const target = activeComponent.value.name
@@ -1143,6 +1224,7 @@ async function handleRunSelection() {
     return
   }
   if (isDirty.value) await handleSave()
+  consoleCollapsed.value = false
   isRunning.value = true
   const target = activeComponent.value?.name || 'mod_ShibaIdeRun'
   const lineRange = `L${selectedCode.value.startLine}${
@@ -1284,6 +1366,9 @@ onMounted(async () => {
   document.documentElement.setAttribute('data-theme', theme.value)
   platformInfo.value = await api.getPlatformInfo()
   if (api.isTauriEnv()) {
+    await api.listenWindowMaximized((m) => {
+      isMaximized.value = m
+    })
     try {
       const officialWs = await api.openOrInitOfficialShowcase()
       workspace.value = officialWs
