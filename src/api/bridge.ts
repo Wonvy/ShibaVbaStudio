@@ -3,6 +3,9 @@ import type {
   ComponentKind,
   DiagnosticItem,
   HostApp,
+  ModernizeOptions,
+  ModernizePreviewResult,
+  ModernizeReport,
   PlatformInfo,
   RunResult,
   UnpackReport,
@@ -187,6 +190,67 @@ export async function autofixAllMacCompat(workspaceDir: string): Promise<number>
   return tauriInvoke<number>('autofix_all_mac_compat', { workspaceDir })
 }
 
+export async function modernizeFormLayoutPreview(
+  layout: UserFormLayout,
+  options: ModernizeOptions
+): Promise<ModernizePreviewResult> {
+  if (!isTauriEnv()) {
+    const next = JSON.parse(JSON.stringify(layout)) as UserFormLayout
+    const isDark = options.theme === 'dark'
+    next.backColor = isDark ? '#1C1C1F' : '#FAFAFA'
+    next.foreColor = isDark ? '#F4F4F6' : '#27272A'
+    next.fontName = 'Microsoft YaHei UI'
+    return {
+      layout: next,
+      report: {
+        formsModernized: 1,
+        activexMigrated: 0,
+        buttonsConverted: 0,
+        controlsFlattened: next.controls.length,
+        containersRestyled: 0,
+        legacyColorsUpgraded: 1,
+        fontsUpgraded: 1,
+        themeMode: options.theme,
+        formNames: [layout.name],
+      },
+    }
+  }
+  return tauriInvoke<ModernizePreviewResult>('modernize_form_layout_preview', { layout, options })
+}
+
+export async function modernizeWorkspaceForms(
+  workspaceDir: string,
+  formName: string | null,
+  options: ModernizeOptions
+): Promise<ModernizeReport> {
+  if (!isTauriEnv()) {
+    return {
+      formsModernized: 1,
+      activexMigrated: 0,
+      buttonsConverted: 0,
+      controlsFlattened: 0,
+      containersRestyled: 0,
+      legacyColorsUpgraded: 0,
+      fontsUpgraded: 0,
+      themeMode: options.theme,
+      formNames: formName ? [formName] : [],
+    }
+  }
+  return tauriInvoke<ModernizeReport>('modernize_workspace_forms', {
+    workspaceDir,
+    formName,
+    options,
+  })
+}
+
+export async function setWorkspaceRuntimeTheme(
+  workspaceDir: string,
+  theme: 'auto' | 'light' | 'dark'
+): Promise<string> {
+  if (!isTauriEnv()) return theme
+  return tauriInvoke<string>('set_workspace_runtime_theme', { workspaceDir, theme })
+}
+
 export async function lintCodeSnippet(
   component: string,
   filePath: string,
@@ -295,7 +359,7 @@ export function createDemoWorkspace(): WorkspaceState {
       targetCodePage: 936,
       references: ['stdole', 'Office', 'MSForms', 'PowerPoint'],
       shibaRuntime: {
-        theme: 'light',
+        theme: 'auto',
         flatUI: true,
         macCompat: true,
         treeShake: true,

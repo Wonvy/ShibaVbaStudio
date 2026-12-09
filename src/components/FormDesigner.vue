@@ -18,6 +18,23 @@
           <button class="seg-btn" :class="{ active: skinMode === 'native' }" @click="skinMode = 'native'">原生</button>
         </div>
 
+        <div class="seg-group" title="预览 PowerPoint 浅色 / 深色主题下的自适应外观">
+          <button
+            class="seg-btn"
+            :class="{ active: canvasTheme === 'light' }"
+            @click="setCanvasTheme('light')"
+          >
+            亮
+          </button>
+          <button
+            class="seg-btn"
+            :class="{ active: canvasTheme === 'dark' }"
+            @click="setCanvasTheme('dark')"
+          >
+            暗
+          </button>
+        </div>
+
         <button
           class="tb-btn"
           :class="{ active: interactiveMode }"
@@ -26,6 +43,16 @@
         >
           <MousePointerClick :size="13" />
           <span>{{ interactiveMode ? '退出试玩' : '试玩' }}</span>
+        </button>
+
+        <button
+          class="tb-btn modernize-btn"
+          :disabled="isModernizing"
+          @click="handleModernizeCurrent"
+          title="一键将旧窗体自动转化为现代扁平 UI（迁移 ActiveX、扁平按钮、优化配色与字体，支持 Ctrl+Z 撤销）"
+        >
+          <Sparkles :size="12" />
+          <span>{{ isModernizing ? '改版中' : '现代化' }}</span>
         </button>
       </div>
 
@@ -147,12 +174,12 @@
         <div class="form-shell-wrap" :style="shellWrapStyle">
           <div
             class="form-window"
-            :class="{ mac: platformPreview === 'macos' }"
+            :class="{ mac: platformPreview === 'macos', 'dark-preview': skinMode === 'shiba' && canvasTheme === 'dark' }"
             :style="windowScaleStyle"
             @pointerdown.stop="selectedNames = []"
           >
             <!-- 模拟 Windows 或 macOS 窗体标题栏 -->
-            <div class="form-titlebar" :class="{ mac: platformPreview === 'macos' }">
+            <div class="form-titlebar" :class="{ mac: platformPreview === 'macos', 'dark-preview': skinMode === 'shiba' && canvasTheme === 'dark' }">
               <template v-if="platformPreview === 'macos'">
                 <span class="mac-dots">
                   <i class="dot red"></i>
@@ -184,6 +211,7 @@
                 :show-outlines="showOutlines"
                 :interactive-mode="interactiveMode"
                 :skin-mode="skinMode"
+                :canvas-theme="canvasTheme"
                 :platform-preview="platformPreview"
                 :form-back-color="effectiveFormBg"
                 :form-font-name="layout.fontName"
@@ -254,9 +282,11 @@ import {
   Redo2,
   Scan,
   SlidersHorizontal,
+  Sparkles,
   Undo2,
 } from 'lucide-vue-next'
-import type { FormControl, UserFormLayout } from '../types/ide'
+import type { FormControl, ModernizeReport, UserFormLayout } from '../types/ide'
+import * as api from '../api/bridge'
 import DesignerControlNode from './DesignerControlNode.vue'
 import PropertyInspector from './PropertyInspector.vue'
 import ToolboxControlPreview from './ToolboxControlPreview.vue'
@@ -282,6 +312,7 @@ const emit = defineEmits<{
   (e: 'preview-native'): void
   (e: 'jump-code', line: number): void
   (e: 'insert-event', stub: string): void
+  (e: 'modernized', report: ModernizeReport): void
 }>()
 
 const showToolbox = ref(true)
@@ -334,7 +365,38 @@ function startInspectorResize(e: PointerEvent) {
   window.addEventListener('pointerup', onUp)
 }
 const skinMode = ref<'shiba' | 'native'>('shiba')
+const canvasTheme = ref<'light' | 'dark'>('light')
+const isModernizing = ref(false)
 const platformPreview = ref<'windows' | 'macos'>('windows')
+
+function setCanvasTheme(mode: 'light' | 'dark') {
+  canvasTheme.value = mode
+  if (mode === 'dark') {
+    skinMode.value = 'shiba'
+  }
+}
+
+async function handleModernizeCurrent() {
+  if (isModernizing.value) return
+  isModernizing.value = true
+  try {
+    const res = await api.modernizeFormLayoutPreview(props.layout, {
+      theme: 'auto',
+      migrateActivex: true,
+      convertButtons: true,
+      restyleSurfaces: true,
+      upgradeTypography: true,
+    })
+    undoStack.value.push(cloneLayout(props.layout))
+    if (undoStack.value.length > 60) undoStack.value.shift()
+    redoStack.value = []
+    skinMode.value = 'shiba'
+    emit('update:layout', res.layout)
+    emit('modernized', res.report)
+  } finally {
+    isModernizing.value = false
+  }
+}
 const interactiveMode = ref(false)
 const showOutlines = ref(false)
 const gridSize = ref(4)
@@ -364,9 +426,12 @@ const primarySelectedControl = computed(() => {
   return first ? findControlByName(props.layout.controls, first) : null
 })
 
-const effectiveFormBg = computed(() =>
-  skinMode.value === 'shiba' ? '#F4F4F6' : props.layout.backColor || '#F0F0F0'
-)
+const effectiveFormBg = computed(() => {
+  if (skinMode.value === 'shiba') {
+    return canvasTheme.value === 'dark' ? '#1C1C1F' : '#FAFAFA'
+  }
+  return props.layout.backColor || '#F0F0F0'
+})
 
 const titleBarHeight = 28
 
@@ -931,6 +996,19 @@ function onKeydown(e: KeyboardEvent) {
 .form-window.mac {
   border-radius: 10px;
 }
+.form-window.dark-preview {
+  background: #1c1c1f;
+  border-color: #3f3f46;
+}
+.modernize-btn {
+  color: #f5b041 !important;
+  border-color: rgba(227, 145, 35, 0.35) !important;
+  background: rgba(227, 145, 35, 0.08) !important;
+}
+.modernize-btn:hover {
+  background: rgba(227, 145, 35, 0.18) !important;
+  border-color: rgba(227, 145, 35, 0.65) !important;
+}
 
 .form-titlebar {
   height: 28px;
@@ -944,10 +1022,18 @@ function onKeydown(e: KeyboardEvent) {
   font-size: 12px;
   user-select: none;
 }
+.form-titlebar.dark-preview {
+  background: #252529;
+  color: #f4f4f6;
+  border-bottom-color: #3f3f46;
+}
 .form-titlebar.mac {
   background: linear-gradient(180deg, #f5f5f7, #e8e8ed);
   justify-content: center;
   position: relative;
+}
+.form-titlebar.mac.dark-preview {
+  background: linear-gradient(180deg, #2d2d32, #252529);
 }
 .mac-dots {
   position: absolute;
@@ -966,6 +1052,7 @@ function onKeydown(e: KeyboardEvent) {
 .dot.green { background: #28c840; }
 .form-title-text { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .win-close { font-size: 15px; color: #71717a; }
+.form-titlebar.dark-preview .win-close { color: #a1a1aa; }
 
 .form-client {
   position: relative;
@@ -973,6 +1060,9 @@ function onKeydown(e: KeyboardEvent) {
 }
 .form-client.show-grid {
   background-image: radial-gradient(rgba(0, 0, 0, 0.14) 1px, transparent 1px);
+}
+.form-window.dark-preview .form-client.show-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px);
 }
 
 .snap-guide-v {

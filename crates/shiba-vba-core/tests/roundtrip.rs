@@ -199,3 +199,151 @@ fn real_xiaowanppt_ribbon_svg_cross_platform_render() {
         );
     }
 }
+
+#[test]
+fn modernize_legacy_win95_form_and_runtime_auto_theme() {
+    use shiba_vba_core::model::{ActiveXControlInfo, FormControl, UserFormLayout};
+    use shiba_vba_core::widgets::modernize::{modernize_form_layout, ModernizeOptions};
+    use std::collections::BTreeMap;
+
+    let make_ctrl = |name: &str, ty: &str| FormControl {
+        name: name.into(),
+        control_type: ty.into(),
+        id: 1,
+        left: 10.0,
+        top: 10.0,
+        width: 80.0,
+        height: 24.0,
+        caption: String::new(),
+        value: String::new(),
+        back_color: "#F0F0F0".into(),
+        fore_color: "#000000".into(),
+        border_color: String::new(),
+        back_style: 1,
+        border_style: 0,
+        special_effect: 2,
+        text_align: "left".into(),
+        multi_line: false,
+        word_wrap: true,
+        password_char: String::new(),
+        enabled: true,
+        visible: true,
+        tab_index: 0,
+        tag: String::new(),
+        control_tip_text: String::new(),
+        group_name: String::new(),
+        orientation: -1,
+        font_name: "宋体".into(),
+        font_size: 8.0,
+        font_bold: false,
+        font_italic: false,
+        font_underline: false,
+        picture_data_url: String::new(),
+        picture_asset: String::new(),
+        tab_captions: vec![],
+        active_tab_index: 0,
+        widget_props: BTreeMap::new(),
+        activex_info: None,
+        children: vec![],
+    };
+
+    let mut banner = make_ctrl("lblBanner", "Label");
+    banner.back_color = "#0078D7".into();
+
+    let mut btn_ok = make_ctrl("cmdOK", "CommandButton");
+    btn_ok.caption = "确定执行".into();
+
+    let mut btn_del = make_ctrl("cmdDelete", "CommandButton");
+    btn_del.caption = "删除项".into();
+
+    let mut btn_cancel = make_ctrl("cmdCancel", "CommandButton");
+    btn_cancel.caption = "取消".into();
+
+    let mut txt = make_ctrl("txtTitle", "TextBox");
+    txt.back_color = "#FFFFFF".into();
+
+    let mut chk = make_ctrl("chkEnable", "CheckBox");
+    chk.caption = "启用选项".into();
+
+    let mut spn = make_ctrl("spnCount", "SpinButton");
+    spn.width = 18.0;
+
+    let mut ax_slider = make_ctrl("sldOpacity", "ActiveX");
+    ax_slider.activex_info = Some(ActiveXControlInfo {
+        clsid: "{F08DF954-8592-11D1-B16A-00C0F0283628}".into(),
+        prog_id: "MSComctlLib.Slider.2".into(),
+        friendly_name: "Microsoft Slider Control 6.0".into(),
+        suggested_widget: Some("ShibaSlider".into()),
+        extracted_props: BTreeMap::new(),
+    });
+
+    let mut fra = make_ctrl("fraGroup", "Frame");
+    fra.caption = "参数设置".into();
+    fra.back_color = "#D4D0C8".into();
+    fra.children = vec![txt, chk, spn];
+
+    let mut layout = UserFormLayout {
+        name: "frm_LegacyDemo".into(),
+        caption: "旧版窗体".into(),
+        width: 360.0,
+        height: 240.0,
+        back_color: "#F0F0F0".into(),
+        fore_color: "#000000".into(),
+        font_name: "宋体".into(),
+        font_size: 8.0,
+        source: "binary".into(),
+        warning: String::new(),
+        controls: vec![banner, fra, ax_slider, btn_ok, btn_del, btn_cancel],
+    };
+
+    // 1. Modernize with auto theme (follows PowerPoint light/dark at runtime)
+    let mut light_auto = layout.clone();
+    let rep = modernize_form_layout(&mut light_auto, &ModernizeOptions::default());
+    assert_eq!(rep.forms_modernized, 1);
+    assert_eq!(rep.activex_migrated, 1);
+    assert_eq!(rep.buttons_converted, 3);
+    assert_eq!(rep.theme_mode, "auto");
+    assert_eq!(light_auto.back_color, "#FAFAFA");
+    assert_eq!(light_auto.font_name, "Microsoft YaHei UI");
+    assert_eq!(light_auto.controls[0].back_color, "#F4F4F5");
+    assert_eq!(light_auto.controls[1].back_color, "#FFFFFF");
+    assert_eq!(light_auto.controls[1].special_effect, 0);
+    assert_eq!(light_auto.controls[2].control_type, "ShibaSlider");
+    assert_eq!(light_auto.controls[3].control_type, "ShibaFlatButton");
+    assert_eq!(light_auto.controls[3].tag, "__SHIBABTN|primary");
+    assert_eq!(light_auto.controls[3].back_color, "#E39123");
+    assert_eq!(light_auto.controls[4].tag, "__SHIBABTN|danger");
+    assert_eq!(light_auto.controls[5].tag, "__SHIBABTN|secondary");
+
+    // 2. Modernize with fixed dark theme
+    let rep_dark = modernize_form_layout(
+        &mut layout,
+        &ModernizeOptions {
+            theme: "dark".into(),
+            ..Default::default()
+        },
+    );
+    assert_eq!(rep_dark.theme_mode, "dark");
+    assert_eq!(layout.back_color, "#1C1C1F");
+    assert_eq!(layout.fore_color, "#F4F4F6");
+    assert_eq!(layout.controls[1].back_color, "#26262A");
+
+    // 3. Verify runtime tree-shaker includes cls_ShibaListRow & substitutes theme mode cleanly
+    let assets = widgets::runtime::select_required_runtime_assets(
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        "auto",
+    );
+    assert!(assets.iter().any(|(n, _, _)| n == "cls_ShibaListRow"));
+    let ui_src = assets
+        .iter()
+        .find(|(n, _, _)| n == "mod_ShibaUI")
+        .map(|(_, _, s)| s.as_str())
+        .unwrap();
+    assert!(ui_src.contains("Public Const SHIBA_THEME_MODE As String = \"auto\""));
+    assert!(ui_src.contains("ShibaUI_DetectHostThemeIsDark"));
+}

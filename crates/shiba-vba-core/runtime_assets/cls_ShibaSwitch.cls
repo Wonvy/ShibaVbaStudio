@@ -154,10 +154,10 @@ Public Sub Redraw()
 
     mTrack.Move 0, topY, swW, swH
     If mValue Then
-        mTrack.BackColor = IIf(mEnabled, CLR_PRIMARY, CLR_LIGHT_TRACK)
+        mTrack.BackColor = IIf(mEnabled, CLR_PRIMARY, ShibaUI_TrackColor())
         mTrack.BorderColor = IIf(mEnabled, CLR_PRIMARY, ShibaUI_BorderColor())
     Else
-        mTrack.BackColor = CLR_LIGHT_TRACK
+        mTrack.BackColor = ShibaUI_TrackColor()
         mTrack.BorderColor = ShibaUI_BorderColor()
     End If
 

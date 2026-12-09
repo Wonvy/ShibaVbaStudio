@@ -98,7 +98,7 @@ Private Sub SyncVisual()
     If isOn Then
         mBg.BackColor = IIf(mHovered, ShibaUI_SecDownColor(), ShibaUI_SecHoverColor())
         mBg.BorderColor = CLR_PRIMARY
-        mTxt.ForeColor = CLR_PRIMARY_TEXT
+        mTxt.ForeColor = ShibaUI_AccentTextColor()
         mTxt.Font.Bold = True
     ElseIf mHovered Then
         mBg.BackColor = ShibaUI_SecHoverColor()

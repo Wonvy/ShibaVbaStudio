@@ -64,11 +64,15 @@ Public Sub Attach(ByVal hostFrame As MSForms.Frame, _
     mValue = ClampVal(initVal)
     mShowText = showText
 
+    Dim bgClr As Long
+    bgClr = ShibaUI_BgColor()
+    If Not hostFrame.Parent Is Nothing Then bgClr = hostFrame.Parent.BackColor
+
     With mHost
         .Caption = ""
         .SpecialEffect = fmSpecialEffectFlat
         .BorderStyle = fmBorderStyleNone
-        .BackColor = ShibaUI_BgColor()
+        .BackColor = bgClr
         .ScrollBars = fmScrollBarsNone
     End With
 
@@ -84,7 +88,7 @@ Public Sub Attach(ByVal hostFrame As MSForms.Frame, _
         .BorderStyle = fmBorderStyleSingle
         .BorderColor = ShibaUI_BorderColor()
         .BackStyle = fmBackStyleOpaque
-        .BackColor = CLR_LIGHT_TRACK
+        .BackColor = ShibaUI_TrackColor()
     End With
 
     Set mFill = mHost.Controls.Add("Forms.Label.1", "shpb_fil", True)

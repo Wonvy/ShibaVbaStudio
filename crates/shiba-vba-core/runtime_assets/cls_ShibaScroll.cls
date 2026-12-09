@@ -158,7 +158,7 @@ Private Function AddThumb(ByVal ctrls As Object, ByVal nameStr As String, ByVal 
         .BackStyle = fmBackStyleOpaque
         .SpecialEffect = fmSpecialEffectFlat
         .BorderStyle = fmBorderStyleNone
-        .BackColor = &HCCC4C4 ' #C4C4CC 现代柔和滑块灰
+        .BackColor = ShibaUI_ThumbColor()
     End With
     Set AddThumb = lbl
 End Function
@@ -166,7 +166,7 @@ End Function
 Public Sub ApplyNormal()
     On Error Resume Next
     mHoverPart = 0
-    If Not mThumb Is Nothing Then mThumb.BackColor = IIf(mDragging, CLR_PRIMARY, &HCCC4C4)
+    If Not mThumb Is Nothing Then mThumb.BackColor = IIf(mDragging, CLR_PRIMARY, ShibaUI_ThumbColor())
     If Not mDecBtn Is Nothing Then
         mDecBtn.BackColor = ShibaUI_BarColor()
         mDecBtn.ForeColor = ShibaUI_MutedColor()

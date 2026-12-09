@@ -198,3 +198,28 @@ export interface PlatformInfo {
   canRunNativeOffice: boolean
   runnerDescription: string
 }
+
+export interface ModernizeOptions {
+  theme: 'auto' | 'light' | 'dark'
+  migrateActivex: boolean
+  convertButtons: boolean
+  restyleSurfaces: boolean
+  upgradeTypography: boolean
+}
+
+export interface ModernizeReport {
+  formsModernized: number
+  activexMigrated: number
+  buttonsConverted: number
+  controlsFlattened: number
+  containersRestyled: number
+  legacyColorsUpgraded: number
+  fontsUpgraded: number
+  themeMode: string
+  formNames: string[]
+}
+
+export interface ModernizePreviewResult {
+  layout: UserFormLayout
+  report: ModernizeReport
+}

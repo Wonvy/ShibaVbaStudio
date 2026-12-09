@@ -1,9 +1,18 @@
 use crate::runner::{current_platform_info, reveal_path, run_workspace_entry_in_office, PlatformInfo, RunResult};
+use serde::Serialize;
 use shiba_vba_core::linter;
-use shiba_vba_core::model::{BuildReport, ComponentKind, DiagnosticItem, HostApp, UnpackReport, UserFormLayout};
+use shiba_vba_core::model::{BuildReport, ComponentKind, DiagnosticItem, HostApp, ProjectManifest, UnpackReport, UserFormLayout};
+use shiba_vba_core::widgets::modernize::{modernize_form_layout, ModernizeOptions, ModernizeReport};
 use shiba_vba_core::workspace;
 use shiba_vba_core::workspace::sync::WorkspaceState;
 use std::path::Path;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModernizePreviewResult {
+    pub layout: UserFormLayout,
+    pub report: ModernizeReport,
+}
 
 #[tauri::command]
 pub fn get_platform_info() -> PlatformInfo {
@@ -122,6 +131,48 @@ pub fn migrate_all_activex(workspace_dir: String) -> Result<usize, String> {
 pub fn autofix_all_mac_compat(workspace_dir: String) -> Result<usize, String> {
     workspace::sync::autofix_all_mac_compat_in_workspace(Path::new(&workspace_dir))
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn modernize_form_layout_preview(
+    mut layout: UserFormLayout,
+    options: ModernizeOptions,
+) -> Result<ModernizePreviewResult, String> {
+    let report = modernize_form_layout(&mut layout, &options);
+    Ok(ModernizePreviewResult { layout, report })
+}
+
+#[tauri::command]
+pub fn modernize_workspace_forms(
+    workspace_dir: String,
+    form_name: Option<String>,
+    options: ModernizeOptions,
+) -> Result<ModernizeReport, String> {
+    workspace::sync::modernize_workspace_forms(
+        Path::new(&workspace_dir),
+        form_name.as_deref(),
+        &options,
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_workspace_runtime_theme(workspace_dir: String, theme: String) -> Result<String, String> {
+    let mode = match theme.to_ascii_lowercase().as_str() {
+        "dark" => "dark".to_string(),
+        "light" => "light".to_string(),
+        _ => "auto".to_string(),
+    };
+    let manifest_path = Path::new(&workspace_dir).join("shiba.project.json");
+    if !manifest_path.exists() {
+        return Err("未找到 shiba.project.json".into());
+    }
+    let raw = std::fs::read_to_string(&manifest_path).map_err(|e| e.to_string())?;
+    let mut manifest: ProjectManifest = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    manifest.shiba_runtime.theme = mode.clone();
+    let next = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())? + "\n";
+    std::fs::write(&manifest_path, next).map_err(|e| e.to_string())?;
+    Ok(mode)
 }
 
 #[tauri::command]

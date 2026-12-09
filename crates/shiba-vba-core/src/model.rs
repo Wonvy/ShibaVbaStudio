@@ -322,13 +322,13 @@ pub struct ShibaRuntimeConfig {
 }
 
 fn default_theme() -> String {
-    "light".to_string()
+    "auto".to_string()
 }
 
 impl Default for ShibaRuntimeConfig {
     fn default() -> Self {
         Self {
-            theme: "light".into(),
+            theme: "auto".into(),
             flat_ui: true,
             mac_compat: true,
             tree_shake: true,

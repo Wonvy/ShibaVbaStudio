@@ -1,3 +1,4 @@
+pub mod modernize;
 pub mod runtime;
 
 use crate::model::{ActiveXFinding, FormControl, ShibaRuntimeConfig, UserFormLayout};

@@ -377,6 +377,72 @@ pub fn migrate_all_activex_in_workspace(workspace_dir: &Path) -> Result<usize> {
     Ok(total)
 }
 
+/// One-click modernizes one or all legacy UserForms in a workspace into modern flat ShibaUI layouts,
+/// migrating ActiveX controls, upgrading 3D buttons/inputs/frames/fonts, and enabling flat UI + theme mode
+/// in `shiba.project.json`.
+pub fn modernize_workspace_forms(
+    workspace_dir: &Path,
+    form_name: Option<&str>,
+    options: &widgets::modernize::ModernizeOptions,
+) -> Result<widgets::modernize::ModernizeReport> {
+    let forms_root = workspace_dir.join("src").join("forms");
+    let mut total = widgets::modernize::ModernizeReport {
+        theme_mode: match options.theme.to_ascii_lowercase().as_str() {
+            "dark" => "dark".into(),
+            "light" => "light".into(),
+            _ => "auto".into(),
+        },
+        ..Default::default()
+    };
+
+    if forms_root.exists() {
+        let mut dirs: Vec<PathBuf> = std::fs::read_dir(&forms_root)?
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
+        dirs.sort();
+
+        for d in dirs {
+            let fname = d
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_string();
+            if let Some(target) = form_name {
+                if !fname.eq_ignore_ascii_case(target) {
+                    continue;
+                }
+            }
+            let json_path = d.join(format!("{}.form.json", fname));
+            if !json_path.exists() {
+                continue;
+            }
+            let mut layout: UserFormLayout =
+                serde_json::from_str(&std::fs::read_to_string(&json_path)?)?;
+            let rep = widgets::modernize::modernize_form_layout(&mut layout, options);
+            strip_transient_data_urls(&mut layout.controls);
+            std::fs::write(&json_path, serde_json::to_string_pretty(&layout)? + "\n")?;
+            total.merge(rep);
+        }
+    }
+
+    // Also update shiba.project.json runtime config so compiled .pptm automatically gets flat UI + theme mode!
+    let manifest_path = workspace_dir.join("shiba.project.json");
+    if manifest_path.exists() {
+        let mut manifest: ProjectManifest =
+            serde_json::from_str(&std::fs::read_to_string(&manifest_path)?)?;
+        manifest.shiba_runtime.flat_ui = true;
+        manifest.shiba_runtime.theme = total.theme_mode.clone();
+        std::fs::write(
+            &manifest_path,
+            serde_json::to_string_pretty(&manifest)? + "\n",
+        )?;
+    }
+
+    Ok(total)
+}
+
 /// Runs one-click Mac compatibility autofixes across all `.bas`/`.cls`/`.vba` files in a workspace.
 pub fn autofix_all_mac_compat_in_workspace(workspace_dir: &Path) -> Result<usize> {
     let src_dir = workspace_dir.join("src");

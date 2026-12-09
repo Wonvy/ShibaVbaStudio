@@ -10,19 +10,28 @@ Attribute VB_Exposed = False
 Option Explicit
 
 ' =============================================================================
-' 纯 MSForms 扁平多列表视图（替代 Windows ActiveX MSComctlLib.ListView）
-' 顶部自绘扁平列头栏 + 底部多列 MSForms.ListBox，兼容 Windows & macOS
+' 纯 MSForms 自绘现代扁平多列表格（替代 Windows ActiveX ListView 与旧式 ListBox）
+' 彻底移除原生 MSForms.ListBox：零 1995 3D 滚动条、零刺眼 WinXP 亮蓝、零列宽溢出！
+' 自绘表头 + 虚拟行池 + 扁平 ☑/☐ 复选框 + 暖橙浅底选中态 + 极简扁平垂直滚动条
+' 100% 兼容 MSComctlLib.ListView 常用属性/集合/事件，Windows & macOS 一致渲染。
 ' =============================================================================
 
 Public Event Click()
 Public Event DblClick()
 Public Event MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
 
-Private WithEvents mList As MSForms.ListBox
 Private mHost As MSForms.Frame
 Private mHeaderBar As MSForms.Label
 Private mHeaderLine As MSForms.Label
 Private mHeaderLabels As Collection
+Private mRows As Collection          ' Collection of cls_ShibaListRow
+
+' 自绘极简扁平垂直滚动条（仅在总行数超过可见行时显示）
+Private mScrBg As MSForms.Label
+Private WithEvents mScrHit As MSForms.Label
+Private WithEvents mScrThumb As MSForms.Label
+Private WithEvents mScrUp As MSForms.Label
+Private WithEvents mScrDn As MSForms.Label
 
 Private mHeaders As cls_ShibaColHeaders
 Private mItems As cls_ShibaListItems
@@ -33,10 +42,21 @@ Private mMultiSelect As Boolean
 Private mFullRowSelect As Boolean
 Private mGridlines As Boolean
 Private mActiveIndex As Long
-Private mSyncing As Boolean
+Private mTopRow As Long              ' 0-based scroll offset
+Private mVisibleRows As Long
+Private mHoveredSlot As Long
 Private mReady As Boolean
 
-Private Const HEADER_H As Single = 18
+Private mDraggingScr As Boolean
+Private mDragOffsetY As Single
+Private mScrTrackTop As Single
+Private mScrTrackH As Single
+Private mScrThumbH As Single
+
+Private Const HEADER_H As Single = 20!
+Private Const ROW_H As Single = 19!
+Private Const SCR_W As Single = 10!
+Private Const SCR_ARROW_H As Single = 11!
 
 Private Sub Class_Initialize()
     Set mHeaders = New cls_ShibaColHeaders
@@ -44,14 +64,21 @@ Private Sub Class_Initialize()
     Set mItems = New cls_ShibaListItems
     mItems.InitOwner Me
     Set mHeaderLabels = New Collection
+    Set mRows = New Collection
     mView = 3 ' lvwReport
     mFullRowSelect = True
+    mHoveredSlot = -1
 End Sub
 
 Private Sub Class_Terminate()
     On Error Resume Next
+    Set mRows = Nothing
     Set mHeaderLabels = Nothing
-    Set mList = Nothing
+    Set mScrThumb = Nothing
+    Set mScrHit = Nothing
+    Set mScrUp = Nothing
+    Set mScrDn = Nothing
+    Set mScrBg = Nothing
     Set mHeaderBar = Nothing
     Set mHeaderLine = Nothing
     Set mHost = Nothing
@@ -73,58 +100,8 @@ Public Sub Attach(ByVal hostFrame As MSForms.Frame)
         .ScrollBars = fmScrollBarsNone
     End With
 
-    ' 清理宿主内旧控件（幂等）
-    Dim i As Long
-    For i = mHost.Controls.Count - 1 To 0 Step -1
-        mHost.Controls.Remove i
-    Next i
-    Set mHeaderLabels = New Collection
-
-    Dim w As Single, h As Single
-    w = mHost.Width - 2
-    h = mHost.Height - 2
-    If w < 20 Then w = 20
-    If h < 30 Then h = 30
-
-    ' 1. 扁平表头背景条
-    Set mHeaderBar = mHost.Controls.Add("Forms.Label.1", "shlv_hdrbg", True)
-    With mHeaderBar
-        .Caption = ""
-        .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleNone
-        .BackStyle = fmBackStyleOpaque
-        .BackColor = ShibaUI_BarColor()
-        .Move 0, 0, w, HEADER_H
-    End With
-
-    ' 2. 表头底部分割线
-    Set mHeaderLine = mHost.Controls.Add("Forms.Label.1", "shlv_hdrln", True)
-    With mHeaderLine
-        .Caption = ""
-        .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleNone
-        .BackStyle = fmBackStyleOpaque
-        .BackColor = ShibaUI_BorderColor()
-        .Move 0, HEADER_H, w, 1
-    End With
-
-    ' 3. 主多列 ListBox
-    Set mList = mHost.Controls.Add("Forms.ListBox.1", "shlv_lb", True)
-    With mList
-        .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleNone
-        .BackColor = ShibaUI_CardColor()
-        .ForeColor = ShibaUI_FgColor()
-        .IntegralHeight = False
-        .ColumnHeads = False
-        .ColumnCount = 1
-        .Move 0, HEADER_H + 1, w, h - HEADER_H - 1
-    End With
-    ShibaUI_ApplyFont mList
-    ApplySelectionMode
-
     mReady = True
-    RebuildHeaders
+    RebuildLayout
     On Error GoTo 0
 End Sub
 
@@ -149,9 +126,10 @@ Public Property Get Checkboxes() As Boolean
     Checkboxes = mCheckboxes
 End Property
 Public Property Let Checkboxes(ByVal v As Boolean)
-    mCheckboxes = v
-    ApplySelectionMode
-    RebuildHeaders
+    If mCheckboxes <> v Then
+        mCheckboxes = v
+        RebuildLayout
+    End If
 End Property
 
 Public Property Get MultiSelect() As Boolean
@@ -159,7 +137,6 @@ Public Property Get MultiSelect() As Boolean
 End Property
 Public Property Let MultiSelect(ByVal v As Boolean)
     mMultiSelect = v
-    ApplySelectionMode
 End Property
 
 Public Property Get FullRowSelect() As Boolean
@@ -182,12 +159,6 @@ Public Property Get SelectedItem() As cls_ShibaListItem
         Set SelectedItem = mItems.Item(mActiveIndex)
         Exit Property
     End If
-    If Not mList Is Nothing Then
-        If mList.ListIndex >= 0 And mList.ListIndex < mItems.Count Then
-            Set SelectedItem = mItems.Item(mList.ListIndex + 1)
-            Exit Property
-        End If
-    End If
     Dim i As Long
     For i = 1 To mItems.Count
         If mItems.Item(i).Selected Then
@@ -200,9 +171,9 @@ End Property
 Public Property Set SelectedItem(ByVal li As cls_ShibaListItem)
     If li Is Nothing Then
         mActiveIndex = 0
+        RenderVisibleRows
         Exit Property
     End If
-    mActiveIndex = li.Index
     SetRowSelected li.Index, True
 End Property
 
@@ -240,7 +211,7 @@ End Property
 Public Property Let Width(ByVal v As Single)
     If Not mHost Is Nothing Then
         mHost.Width = v
-        Relayout
+        RebuildLayout
     End If
 End Property
 
@@ -250,262 +221,412 @@ End Property
 Public Property Let Height(ByVal v As Single)
     If Not mHost Is Nothing Then
         mHost.Height = v
-        Relayout
+        RebuildLayout
     End If
 End Property
 
-' ---- 内部同步与绘制 ----
+' ---- 布局重建与虚拟行池渲染 ----
 
-Private Sub ApplySelectionMode()
+Private Sub ClearHostControls()
     On Error Resume Next
-    If mList Is Nothing Then Exit Sub
-    mSyncing = True
-    If mCheckboxes Then
-        mList.ListStyle = fmListStyleOption
-        mList.MultiSelect = fmMultiSelectMulti
-    ElseIf mMultiSelect Then
-        mList.ListStyle = fmListStylePlain
-        mList.MultiSelect = fmMultiSelectExtended
-    Else
-        mList.ListStyle = fmListStylePlain
-        mList.MultiSelect = fmMultiSelectSingle
-    End If
-    mSyncing = False
-    On Error GoTo 0
-End Sub
-
-Private Sub Relayout()
-    On Error Resume Next
-    If Not mReady Or mHost Is Nothing Then Exit Sub
-    Dim w As Single, h As Single
-    w = mHost.Width - 2
-    h = mHost.Height - 2
-    If w < 20 Then w = 20
-    If h < 30 Then h = 30
-    mHeaderBar.Move 0, 0, w, HEADER_H
-    mHeaderLine.Move 0, HEADER_H, w, 1
-    mList.Move 0, HEADER_H + 1, w, h - HEADER_H - 1
-    RebuildHeaders
-    On Error GoTo 0
-End Sub
-
-Public Sub OnHeadersChanged()
-    RebuildHeaders
-End Sub
-
-Private Sub RebuildHeaders()
-    On Error Resume Next
-    If Not mReady Or mHost Is Nothing Then Exit Sub
-
-    ' 清除旧列标题 Label
-    Dim lbl As Object
-    For Each lbl In mHeaderLabels
-        mHost.Controls.Remove lbl.Name
-    Next lbl
+    If mHost Is Nothing Then Exit Sub
+    Set mRows = New Collection
     Set mHeaderLabels = New Collection
+    Set mScrThumb = Nothing
+    Set mScrHit = Nothing
+    Set mScrUp = Nothing
+    Set mScrDn = Nothing
+    Set mScrBg = Nothing
+    Set mHeaderBar = Nothing
+    Set mHeaderLine = Nothing
+    Dim i As Long
+    For i = mHost.Controls.Count - 1 To 0 Step -1
+        mHost.Controls.Remove i
+    Next i
+    On Error GoTo 0
+End Sub
 
+Private Sub RebuildLayout()
+    On Error Resume Next
+    If Not mReady Or mHost Is Nothing Then Exit Sub
+    ClearHostControls
+
+    Dim w As Single, h As Single
+    w = mHost.InsideWidth
+    h = mHost.InsideHeight
+    If w < 30 Then w = mHost.Width - 2
+    If h < 30 Then h = mHost.Height - 2
+    If w < 30 Then w = 30
+    If h < 36 Then h = 36
+
+    ' 1. 扁平表头背景条 + 底部分割线
+    Set mHeaderBar = mHost.Controls.Add("Forms.Label.1", "shlv_hdrbg", True)
+    With mHeaderBar
+        .Caption = ""
+        .SpecialEffect = fmSpecialEffectFlat
+        .BorderStyle = fmBorderStyleNone
+        .BackStyle = fmBackStyleOpaque
+        .BackColor = ShibaUI_BarColor()
+        .Move 0, 0, w, HEADER_H
+    End With
+
+    Set mHeaderLine = mHost.Controls.Add("Forms.Label.1", "shlv_hdrln", True)
+    With mHeaderLine
+        .Caption = ""
+        .SpecialEffect = fmSpecialEffectFlat
+        .BorderStyle = fmBorderStyleNone
+        .BackStyle = fmBackStyleOpaque
+        .BackColor = ShibaUI_BorderColor()
+        .Move 0, HEADER_H, w, 0.75!
+    End With
+
+    ' 2. 计算自适应列宽（自动按容器宽度比例缩放，永不横向溢出！）
     Dim colCnt As Long
     colCnt = mHeaders.Count
-    If colCnt < 1 Then
-        mList.ColumnCount = 1
-        Exit Sub
-    End If
+    If colCnt < 1 Then colCnt = 1
     If colCnt > 10 Then colCnt = 10
 
-    mList.ColumnCount = colCnt
+    Dim bodyW As Single
+    bodyW = w - SCR_W - 1!
+    If bodyW < 30 Then bodyW = w
 
-    Dim widthsStr As String
-    Dim curX As Single
-    ' 若带复选框，表头文字略向右偏 14pt 以与选项框对齐
-    curX = IIf(mCheckboxes, 14, 3)
+    Dim chkOffset As Single
+    chkOffset = IIf(mCheckboxes, 20!, 4!)
+    Dim availW As Single
+    availW = bodyW - chkOffset - 4!
+    If availW < 24 Then availW = 24
 
-    Dim i As Long
-    Dim ch As cls_ShibaColHeader
-    Dim colW As Single
-    Dim hdrLbl As MSForms.Label
-
+    Dim rawWidths() As Single
+    ReDim rawWidths(1 To colCnt)
+    Dim totalRaw As Single, i As Long
     For i = 1 To colCnt
-        Set ch = mHeaders.Item(i)
-        colW = ch.Width
-        If colW < 10 Then colW = 10
+        If i <= mHeaders.Count Then
+            rawWidths(i) = mHeaders.Item(i).Width
+            If rawWidths(i) < 16 Then rawWidths(i) = 16
+        Else
+            rawWidths(i) = availW
+        End If
+        totalRaw = totalRaw + rawWidths(i)
+    Next i
+    If totalRaw <= 0 Then totalRaw = availW
 
-        If i > 1 Then widthsStr = widthsStr & ";"
-        widthsStr = widthsStr & CStr(CLng(colW)) & " pt"
+    Dim scaleRatio As Single
+    scaleRatio = availW / totalRaw
 
+    Dim colLefts() As Single, colWidths() As Single
+    ReDim colLefts(1 To colCnt)
+    ReDim colWidths(1 To colCnt)
+
+    Dim curX As Single
+    curX = chkOffset
+    For i = 1 To colCnt
+        colLefts(i) = curX
+        colWidths(i) = rawWidths(i) * scaleRatio
+        If colWidths(i) < 14 Then colWidths(i) = 14
+
+        Dim hdrText As String
+        If i <= mHeaders.Count Then hdrText = mHeaders.Item(i).Text Else hdrText = ""
+
+        Dim hdrLbl As MSForms.Label
         Set hdrLbl = mHost.Controls.Add("Forms.Label.1", "shlv_h" & CStr(i), True)
         With hdrLbl
-            .Caption = ch.Text
+            .Caption = hdrText
             .SpecialEffect = fmSpecialEffectFlat
             .BorderStyle = fmBorderStyleNone
             .BackStyle = fmBackStyleTransparent
             .ForeColor = ShibaUI_MutedColor()
+            .Font.Name = ShibaUI_FontName()
+            .Font.Size = 8.5
             .Font.Bold = True
-            .Move curX, 3, colW, HEADER_H - 4
+            .Move curX, 4, colWidths(i), HEADER_H - 5
         End With
-        ShibaUI_ApplyFont hdrLbl
         mHeaderLabels.Add hdrLbl
-
-        curX = curX + colW
+        curX = curX + colWidths(i)
     Next i
 
-    mList.ColumnWidths = widthsStr
+    ' 3. 构建虚拟可见行槽位（按容器高度精确计算，零 ListBox！）
+    Dim bodyTop As Single, bodyH As Single
+    bodyTop = HEADER_H + 1!
+    bodyH = h - bodyTop
+    mVisibleRows = CLng(Int(bodyH / ROW_H))
+    If mVisibleRows < 1 Then mVisibleRows = 1
+    If mVisibleRows > 30 Then mVisibleRows = 30
+
+    Dim r As Long, rowObj As cls_ShibaListRow
+    For r = 0 To mVisibleRows - 1
+        Set rowObj = New cls_ShibaListRow
+        rowObj.InitSlot Me, r, mHost, bodyTop + r * ROW_H, bodyW, ROW_H, mCheckboxes, colLefts, colWidths
+        mRows.Add rowObj
+    Next r
+
+    ' 4. 构建右侧极简扁平垂直滚动条
+    Dim scrLeft As Single
+    scrLeft = w - SCR_W
+    mScrTrackTop = bodyTop + SCR_ARROW_H
+    mScrTrackH = bodyH - SCR_ARROW_H * 2
+    If mScrTrackH < 12 Then mScrTrackH = 12
+
+    Set mScrBg = mHost.Controls.Add("Forms.Label.1", "shlv_sbg", True)
+    With mScrBg
+        .Caption = ""
+        .SpecialEffect = fmSpecialEffectFlat
+        .BorderStyle = fmBorderStyleNone
+        .BackStyle = fmBackStyleOpaque
+        .BackColor = ShibaUI_BarColor()
+        .Move scrLeft, bodyTop, SCR_W, bodyH
+    End With
+
+    Set mScrUp = mHost.Controls.Add("Forms.Label.1", "shlv_sup", True)
+    With mScrUp
+        .Caption = ChrW(&H25B4)
+        .SpecialEffect = fmSpecialEffectFlat
+        .BorderStyle = fmBorderStyleNone
+        .BackStyle = fmBackStyleTransparent
+        .TextAlign = fmTextAlignCenter
+        .ForeColor = ShibaUI_MutedColor()
+        .Font.Name = ShibaUI_FontName()
+        .Font.Size = 7
+        .Move scrLeft, bodyTop, SCR_W, SCR_ARROW_H
+    End With
+
+    Set mScrDn = mHost.Controls.Add("Forms.Label.1", "shlv_sdn", True)
+    With mScrDn
+        .Caption = ChrW(&H25BE)
+        .SpecialEffect = fmSpecialEffectFlat
+        .BorderStyle = fmBorderStyleNone
+        .BackStyle = fmBackStyleTransparent
+        .TextAlign = fmTextAlignCenter
+        .ForeColor = ShibaUI_MutedColor()
+        .Font.Name = ShibaUI_FontName()
+        .Font.Size = 7
+        .Move scrLeft, bodyTop + bodyH - SCR_ARROW_H, SCR_W, SCR_ARROW_H
+    End With
+
+    Set mScrHit = mHost.Controls.Add("Forms.Label.1", "shlv_sht", True)
+    With mScrHit
+        .Caption = ""
+        .SpecialEffect = fmSpecialEffectFlat
+        .BorderStyle = fmBorderStyleNone
+        .BackStyle = fmBackStyleTransparent
+        .Move scrLeft, mScrTrackTop, SCR_W, mScrTrackH
+    End With
+
+    Set mScrThumb = mHost.Controls.Add("Forms.Label.1", "shlv_sth", True)
+    With mScrThumb
+        .Caption = ""
+        .SpecialEffect = fmSpecialEffectFlat
+        .BorderStyle = fmBorderStyleNone
+        .BackStyle = fmBackStyleOpaque
+        .BackColor = ShibaUI_ThumbColor()
+        .Move scrLeft + 2, mScrTrackTop, SCR_W - 4, 20
+    End With
+
+    RenderVisibleRows
     On Error GoTo 0
+End Sub
+
+Private Sub RenderVisibleRows()
+    On Error Resume Next
+    If Not mReady Or mRows Is Nothing Then Exit Sub
+
+    Dim total As Long
+    total = mItems.Count
+    Dim maxTop As Long
+    maxTop = total - mVisibleRows
+    If maxTop < 0 Then maxTop = 0
+    If mTopRow > maxTop Then mTopRow = maxTop
+    If mTopRow < 0 Then mTopRow = 0
+
+    Dim slot As Long, dataIdx As Long
+    Dim rowObj As cls_ShibaListRow
+    For slot = 1 To mRows.Count
+        Set rowObj = mRows(slot)
+        dataIdx = mTopRow + slot
+        If dataIdx <= total Then
+            rowObj.BindItem dataIdx, mItems.Item(dataIdx), (dataIdx = mActiveIndex)
+        Else
+            rowObj.BindItem 0, Nothing, False
+        End If
+    Next slot
+
+    UpdateScrollbar total, maxTop
+    On Error GoTo 0
+End Sub
+
+Private Sub UpdateScrollbar(ByVal total As Long, ByVal maxTop As Long)
+    On Error Resume Next
+    Dim needScr As Boolean
+    needScr = (total > mVisibleRows And maxTop > 0)
+    If Not mScrBg Is Nothing Then mScrBg.Visible = needScr
+    If Not mScrUp Is Nothing Then mScrUp.Visible = needScr
+    If Not mScrDn Is Nothing Then mScrDn.Visible = needScr
+    If Not mScrHit Is Nothing Then mScrHit.Visible = needScr
+    If Not mScrThumb Is Nothing Then mScrThumb.Visible = needScr
+    If Not needScr Then Exit Sub
+
+    mScrThumbH = mScrTrackH * (CSng(mVisibleRows) / CSng(total))
+    If mScrThumbH < 16 Then mScrThumbH = 16
+    If mScrThumbH > mScrTrackH Then mScrThumbH = mScrTrackH
+
+    Dim travel As Single
+    travel = mScrTrackH - mScrThumbH
+    Dim thumbY As Single
+    thumbY = mScrTrackTop + (CSng(mTopRow) / CSng(maxTop)) * travel
+    mScrThumb.Top = thumbY
+    mScrThumb.Height = mScrThumbH
+    On Error GoTo 0
+End Sub
+
+' ---- 数据变更回调 ----
+
+Public Sub OnHeadersChanged()
+    RebuildLayout
 End Sub
 
 Public Sub OnItemAdded(ByVal li As cls_ShibaListItem)
-    On Error Resume Next
-    If Not mReady Or mList Is Nothing Then Exit Sub
-    mSyncing = True
-    mList.AddItem li.Text
-    mSyncing = False
-    On Error GoTo 0
+    RenderVisibleRows
 End Sub
 
 Public Sub OnItemsCleared()
-    On Error Resume Next
     mActiveIndex = 0
-    If Not mReady Or mList Is Nothing Then Exit Sub
-    mSyncing = True
-    mList.Clear
-    mSyncing = False
-    On Error GoTo 0
+    mTopRow = 0
+    RenderVisibleRows
 End Sub
 
 Public Sub SyncRow(ByVal rowIdx As Long)
-    On Error Resume Next
-    If Not mReady Or mList Is Nothing Then Exit Sub
-    If rowIdx < 1 Or rowIdx > mItems.Count Then Exit Sub
-    If rowIdx > mList.ListCount Then
-        Refresh
-        Exit Sub
-    End If
-
-    Dim li As cls_ShibaListItem
-    Set li = mItems.Item(rowIdx)
-
-    ' 若子项数超过当前列数，自动扩展 ColumnCount（最多 10 列）
-    Dim neededCols As Long
-    neededCols = li.ListSubItems.Count + 1
-    If neededCols > 10 Then neededCols = 10
-    If neededCols > mList.ColumnCount Then mList.ColumnCount = neededCols
-
-    mSyncing = True
-    mList.List(rowIdx - 1, 0) = li.Text
-    Dim c As Long
-    For c = 1 To li.ListSubItems.Count
-        If c < mList.ColumnCount Then
-            mList.List(rowIdx - 1, c) = li.ListSubItems.Item(c).Text
-        End If
-    Next c
-    mSyncing = False
-    On Error GoTo 0
+    RenderVisibleRows
 End Sub
 
 Public Sub SetRowSelected(ByVal rowIdx As Long, ByVal v As Boolean)
     On Error Resume Next
-    If Not mReady Or mList Is Nothing Then Exit Sub
-    If rowIdx < 1 Or rowIdx > mList.ListCount Then Exit Sub
-    mSyncing = True
-    If mMultiSelect Or mCheckboxes Then
-        mList.Selected(rowIdx - 1) = v
-        If v Then mActiveIndex = rowIdx
-    Else
-        If v Then
-            mList.ListIndex = rowIdx - 1
-            mActiveIndex = rowIdx
-        ElseIf mList.ListIndex = rowIdx - 1 Then
-            mList.ListIndex = -1
-            mActiveIndex = 0
+    If rowIdx < 1 Or rowIdx > mItems.Count Then Exit Sub
+    If v Then
+        If Not mMultiSelect Then
+            Dim i As Long
+            For i = 1 To mItems.Count
+                mItems.Item(i).SyncSelectedInternal (i = rowIdx)
+            Next i
+        Else
+            mItems.Item(rowIdx).SyncSelectedInternal True
         End If
+        mActiveIndex = rowIdx
+    Else
+        mItems.Item(rowIdx).SyncSelectedInternal False
+        If mActiveIndex = rowIdx Then mActiveIndex = 0
     End If
-    mSyncing = False
+    RenderVisibleRows
     On Error GoTo 0
 End Sub
 
 Public Sub SetRowChecked(ByVal rowIdx As Long, ByVal v As Boolean)
-    If mCheckboxes Then SetRowSelected rowIdx, v
+    If rowIdx < 1 Or rowIdx > mItems.Count Then Exit Sub
+    mItems.Item(rowIdx).SyncCheckedInternal v
+    RenderVisibleRows
 End Sub
 
 Public Sub Refresh()
-    On Error Resume Next
-    If Not mReady Or mList Is Nothing Then Exit Sub
-    RebuildHeaders
+    RenderVisibleRows
+End Sub
 
-    mSyncing = True
-    mList.Clear
-    Dim i As Long, c As Long
+' ---- 行交互回调（由 cls_ShibaListRow 调用） ----
+
+Public Sub OnRowClicked(ByVal dataIdx As Long)
+    If dataIdx < 1 Or dataIdx > mItems.Count Then Exit Sub
+    SetRowSelected dataIdx, True
+    RaiseEvent Click
+End Sub
+
+Public Sub OnRowCheckboxClicked(ByVal dataIdx As Long)
+    If dataIdx < 1 Or dataIdx > mItems.Count Then Exit Sub
     Dim li As cls_ShibaListItem
-    Dim colCnt As Long
-    colCnt = mList.ColumnCount
-    If colCnt < 1 Then colCnt = 1
-
-    For i = 1 To mItems.Count
-        Set li = mItems.Item(i)
-        If li.ListSubItems.Count + 1 > colCnt And li.ListSubItems.Count + 1 <= 10 Then
-            colCnt = li.ListSubItems.Count + 1
-            mList.ColumnCount = colCnt
-        End If
-        mList.AddItem li.Text
-        For c = 1 To li.ListSubItems.Count
-            If c < colCnt Then
-                mList.List(i - 1, c) = li.ListSubItems.Item(c).Text
-            End If
-        Next c
-        If mMultiSelect Or mCheckboxes Then
-            mList.Selected(i - 1) = (li.Selected Or (mCheckboxes And li.Checked))
-        ElseIf li.Selected Then
-            mList.ListIndex = i - 1
-            mActiveIndex = i
-        End If
-    Next i
-    mSyncing = False
-    On Error GoTo 0
-End Sub
-
-Private Sub PullSelectionFromListBox()
-    On Error Resume Next
-    If mList Is Nothing Then Exit Sub
-    Dim i As Long
-    Dim sel As Boolean
-    If mList.ListIndex >= 0 And mList.ListIndex < mItems.Count Then
-        mActiveIndex = mList.ListIndex + 1
-    End If
-    For i = 1 To mItems.Count
-        If i <= mList.ListCount Then
-            sel = mList.Selected(i - 1)
-        Else
-            sel = False
-        End If
-        mItems.Item(i).SyncSelectedInternal sel
-        If mCheckboxes Then mItems.Item(i).SyncCheckedInternal sel
-    Next i
-    On Error GoTo 0
-End Sub
-
-' ---- ListBox 原生交互事件转发 ----
-
-Private Sub mList_Click()
-    If mSyncing Then Exit Sub
-    If mMultiSelect Or mCheckboxes Then Exit Sub ' 多选/复选模式由 Change 统一触发，避免重复
-    PullSelectionFromListBox
+    Set li = mItems.Item(dataIdx)
+    li.SyncCheckedInternal Not li.Checked
+    SetRowSelected dataIdx, True
     RaiseEvent Click
 End Sub
 
-Private Sub mList_Change()
-    If mSyncing Then Exit Sub
-    If Not (mMultiSelect Or mCheckboxes) Then Exit Sub
-    PullSelectionFromListBox
-    RaiseEvent Click
-End Sub
-
-Private Sub mList_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
-    If mSyncing Then Exit Sub
-    PullSelectionFromListBox
+Public Sub OnRowDblClicked(ByVal dataIdx As Long)
+    If dataIdx < 1 Or dataIdx > mItems.Count Then Exit Sub
+    SetRowSelected dataIdx, True
     RaiseEvent DblClick
 End Sub
 
-Private Sub mList_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    If mSyncing Then Exit Sub
-    PullSelectionFromListBox
+Public Sub OnRowMouseUp(ByVal dataIdx As Long, ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If dataIdx < 1 Or dataIdx > mItems.Count Then Exit Sub
+    SetRowSelected dataIdx, True
     RaiseEvent MouseUp(Button, Shift, X, Y)
+End Sub
+
+Public Sub OnRowHovered(ByVal slotIdx As Long)
+    On Error Resume Next
+    If mHoveredSlot = slotIdx Then Exit Sub
+    If mHoveredSlot >= 0 And mHoveredSlot < mRows.Count Then
+        mRows(mHoveredSlot + 1).SetHover False
+    End If
+    mHoveredSlot = slotIdx
+    If mHoveredSlot >= 0 And mHoveredSlot < mRows.Count Then
+        mRows(mHoveredSlot + 1).SetHover True
+    End If
+    On Error GoTo 0
+End Sub
+
+' ---- 自绘扁平滚动条交互 ----
+
+Private Sub ScrollBy(ByVal delta As Long)
+    Dim maxTop As Long
+    maxTop = mItems.Count - mVisibleRows
+    If maxTop < 0 Then maxTop = 0
+    mTopRow = mTopRow + delta
+    If mTopRow < 0 Then mTopRow = 0
+    If mTopRow > maxTop Then mTopRow = maxTop
+    RenderVisibleRows
+End Sub
+
+Private Sub mScrUp_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If Button = 1 Then ScrollBy -1
+End Sub
+
+Private Sub mScrDn_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If Button = 1 Then ScrollBy 1
+End Sub
+
+Private Sub mScrHit_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If Button <> 1 Then Exit Sub
+    Dim maxTop As Long: maxTop = mItems.Count - mVisibleRows
+    If maxTop <= 0 Then Exit Sub
+    Dim ratio As Double
+    ratio = CDbl(Y) / CDbl(mScrTrackH)
+    If ratio < 0# Then ratio = 0#
+    If ratio > 1# Then ratio = 1#
+    mTopRow = CLng(Round(ratio * maxTop, 0))
+    RenderVisibleRows
+End Sub
+
+Private Sub mScrThumb_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If Button <> 1 Then Exit Sub
+    mDraggingScr = True
+    mDragOffsetY = Y
+    mScrThumb.BackColor = CLR_PRIMARY
+End Sub
+
+Private Sub mScrThumb_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    If mDraggingScr And Button = 1 Then
+        Dim maxTop As Long: maxTop = mItems.Count - mVisibleRows
+        Dim travel As Single: travel = mScrTrackH - mScrThumbH
+        If maxTop <= 0 Or travel <= 0 Then Exit Sub
+        Dim pos As Single
+        pos = (mScrThumb.Top + Y - mDragOffsetY) - mScrTrackTop
+        Dim ratio As Double: ratio = CDbl(pos) / CDbl(travel)
+        If ratio < 0# Then ratio = 0#
+        If ratio > 1# Then ratio = 1#
+        mTopRow = CLng(Round(ratio * maxTop, 0))
+        RenderVisibleRows
+    Else
+        mScrThumb.BackColor = CLR_PRIMARY
+    End If
+End Sub
+
+Private Sub mScrThumb_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    mDraggingScr = False
+    mScrThumb.BackColor = ShibaUI_ThumbColor()
 End Sub

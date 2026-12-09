@@ -6,8 +6,13 @@ Option Explicit
 ' 配色基准：shibappt-ui tokens.css（浅灰底 #F4F4F6 + 卡片白 #FFFFFF + 小柴橙 #E39123）
 ' =============================================================================
 
-' ---- 主题模式（默认 light 与 MSForms 标题栏/MultiPage 融为一体；可改为 "dark"） ----
-Public Const SHIBA_THEME_MODE As String = "light"
+' ---- 主题模式（默认 "auto" 自动跟随 PowerPoint 当前亮/暗主题；也可设为 "light" 或 "dark"） ----
+Public Const SHIBA_THEME_MODE As String = "auto"
+
+' 运行时覆盖主题（"" 表示遵循 SHIBA_THEME_MODE；可动态设为 "auto" / "light" / "dark"）
+Private mThemeOverride As String
+Private mHostThemeCached As Boolean
+Private mHostThemeIsDark As Boolean
 
 ' ---- 按钮角色常量 ----
 Public Const SHIBA_ROLE_SECONDARY As Long = 0
@@ -42,15 +47,32 @@ Public Const CLR_DANGER_BORDER As Long = &HD4D4F5         ' #F5D4D4 柔和浅红
 Public Const CLR_DANGER_HOVER As Long = &H4444EF          ' #EF4444 悬停红底白字
 Public Const CLR_DANGER_DOWN As Long = &H1C1CB9           ' #B91C1C 按下深红底
 
-' ---- 深色主题备用色板（ShibaPPT Dark） ----
+' ---- 深色主题色板（ShibaPPT / Office Dark 现代极夜扁平） ----
 Public Const CLR_DARK_BG As Long = &H1B1818               ' #18181B
 Public Const CLR_DARK_CARD As Long = &H2A2626             ' #26262A
-Public Const CLR_DARK_BAR As Long = &H221E1E              ' #1E1E22
+Public Const CLR_DARK_BAR As Long = &H241E1E              ' #1E1E24
 Public Const CLR_DARK_FG As Long = &HF6F4F4               ' #F4F4F6
 Public Const CLR_DARK_MUTED As Long = &HAAA1A1            ' #A1A1AA
 Public Const CLR_DARK_BORDER As Long = &H463F3F           ' #3F3F46
-Public Const CLR_DARK_SEC_HOVER As Long = &H263642        ' #423626
-Public Const CLR_DARK_SEC_DOWN As Long = &H2D4557         ' #57452D
+Public Const CLR_DARK_INPUT_BORDER As Long = &H544A4A     ' #4A4A54
+Public Const CLR_DARK_TRACK As Long = &H423838            ' #383842
+Public Const CLR_DARK_THUMB As Long = &H665A5A            ' #5A5A66
+Public Const CLR_DARK_DIVIDER As Long = &H383030          ' #303038
+Public Const CLR_DARK_ZEBRA As Long = &H272222            ' #222227
+Public Const CLR_DARK_ROW_HOVER As Long = &H352E2E        ' #2E2E35
+Public Const CLR_DARK_ACCENT_TEXT As Long = &H63B7F5      ' #F5B763 高对比暖橙文字
+Public Const CLR_DARK_SEC_HOVER As Long = &H1E2E3B        ' #3B2E1E
+Public Const CLR_DARK_SEC_DOWN As Long = &H223B4F         ' #4F3B22
+Public Const CLR_DARK_DANGER_FG As Long = &H7171F8        ' #F87171 暗色柔和警示红
+Public Const CLR_DARK_DANGER_BORDER As Long = &H2C2C6B    ' #6B2C2C
+Public Const CLR_LIGHT_THUMB As Long = &HCCC4C4           ' #C4C4CC
+Public Const CLR_LIGHT_DIVIDER As Long = &HF2EFEF         ' #EFEFF2
+Public Const CLR_LIGHT_ZEBRA As Long = &HFCFAFA           ' #FAFAFC
+Public Const CLR_LIGHT_ROW_HOVER As Long = &HF9F7F7       ' #F7F7F9
+Public Const CLR_LIGHT_STATUS_BG As Long = &HF5FDEC       ' #ECFDF5
+Public Const CLR_LIGHT_STATUS_FG As Long = &H699605       ' #059669
+Public Const CLR_DARK_STATUS_BG As Long = &H252F13        ' #132F25
+Public Const CLR_DARK_STATUS_FG As Long = &H99D334        ' #34D399
 
 ' ---- 旧 Win10 蓝色常量（用于自动识别并替换为小柴风格） ----
 Private Const CLR_OLD_WIN_BLUE As Long = &HD77800         ' #0078D7 = RGB(0, 120, 215)
@@ -179,8 +201,102 @@ Public Function ShibaUI_CreateSwitch(ByVal hostFrame As MSForms.Frame, _
     Set ShibaUI_CreateSwitch = sw
 End Function
 
+' 自动检测当前 PowerPoint / Office 宿主主题是否为深色（Windows Office 注册表 & macOS 外观）
+Public Function ShibaUI_DetectHostThemeIsDark(Optional ByVal forceRefresh As Boolean = False) As Boolean
+    On Error Resume Next
+    If mHostThemeCached And Not forceRefresh Then
+        ShibaUI_DetectHostThemeIsDark = mHostThemeIsDark
+        Exit Function
+    End If
+
+    Dim detectedDark As Boolean
+    detectedDark = False
+
+    #If Mac Then
+        Dim aquaOverride As String
+        aquaOverride = Trim$(MacScript("do shell script ""defaults read com.microsoft.Powerpoint NSRequiresAquaSystemAppearance 2>/dev/null || echo 0"""))
+        If aquaOverride <> "1" Then
+            Dim macStyle As String
+            macStyle = Trim$(MacScript("do shell script ""defaults read -g AppleInterfaceStyle 2>/dev/null || echo Light"""))
+            detectedDark = (StrComp(macStyle, "Dark", vbTextCompare) = 0)
+        End If
+    #Else
+        Dim sh As Object
+        Set sh = CreateObject("WScript.Shell")
+        If Not sh Is Nothing Then
+            Dim uiTheme As Variant
+            uiTheme = Empty
+            Err.Clear
+            uiTheme = sh.RegRead("HKCU\Software\Microsoft\Office\16.0\Common\UI Theme")
+            If Err.Number <> 0 Then
+                Err.Clear
+                uiTheme = sh.RegRead("HKCU\Software\Microsoft\Office\15.0\Common\UI Theme")
+            End If
+            If Err.Number = 0 And IsNumeric(uiTheme) Then
+                Select Case CLng(uiTheme)
+                    Case 3, 4 ' Dark Gray / Black
+                        detectedDark = True
+                    Case 0, 5 ' Colorful / White
+                        detectedDark = False
+                    Case Else ' 6/7 = Use System Setting -> 回退检测 Windows 系统应用亮暗主题
+                        Err.Clear
+                        Dim sysLight As Variant
+                        sysLight = sh.RegRead("HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme")
+                        If Err.Number = 0 And IsNumeric(sysLight) Then
+                            detectedDark = (CLng(sysLight) = 0)
+                        End If
+                End Select
+            Else
+                ' 未显式配置 Office UI Theme 时，回退跟随 Windows 系统亮暗主题
+                Err.Clear
+                Dim winLight As Variant
+                winLight = sh.RegRead("HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme")
+                If Err.Number = 0 And IsNumeric(winLight) Then
+                    detectedDark = (CLng(winLight) = 0)
+                End If
+            End If
+            Set sh = Nothing
+        End If
+    #End If
+
+    mHostThemeIsDark = detectedDark
+    mHostThemeCached = True
+    ShibaUI_DetectHostThemeIsDark = mHostThemeIsDark
+    On Error GoTo 0
+End Function
+
+Public Sub ShibaUI_RefreshHostTheme()
+    mHostThemeCached = False
+    Call ShibaUI_DetectHostThemeIsDark(True)
+End Sub
+
+Public Sub ShibaUI_SetThemeMode(ByVal mode As String)
+    mThemeOverride = LCase$(Trim$(mode))
+    If mThemeOverride = "auto" Or Len(mThemeOverride) = 0 Then
+        ShibaUI_RefreshHostTheme
+    End If
+End Sub
+
+Public Function ShibaUI_GetEffectiveTheme() As String
+    If ShibaUI_IsDark() Then
+        ShibaUI_GetEffectiveTheme = "dark"
+    Else
+        ShibaUI_GetEffectiveTheme = "light"
+    End If
+End Function
+
 Public Function ShibaUI_IsDark() As Boolean
-    ShibaUI_IsDark = (LCase$(SHIBA_THEME_MODE) = "dark")
+    Dim m As String
+    If Len(mThemeOverride) > 0 Then
+        m = mThemeOverride
+    Else
+        m = LCase$(Trim$(SHIBA_THEME_MODE))
+    End If
+    Select Case m
+        Case "dark":  ShibaUI_IsDark = True
+        Case "light": ShibaUI_IsDark = False
+        Case Else:    ShibaUI_IsDark = ShibaUI_DetectHostThemeIsDark(False)
+    End Select
 End Function
 
 Public Function ShibaUI_BgColor() As Long
@@ -208,7 +324,47 @@ Public Function ShibaUI_BorderColor() As Long
 End Function
 
 Public Function ShibaUI_InputBorderColor() As Long
-    If ShibaUI_IsDark() Then ShibaUI_InputBorderColor = CLR_DARK_BORDER Else ShibaUI_InputBorderColor = CLR_LIGHT_INPUT_BORDER
+    If ShibaUI_IsDark() Then ShibaUI_InputBorderColor = CLR_DARK_INPUT_BORDER Else ShibaUI_InputBorderColor = CLR_LIGHT_INPUT_BORDER
+End Function
+
+Public Function ShibaUI_TrackColor() As Long
+    If ShibaUI_IsDark() Then ShibaUI_TrackColor = CLR_DARK_TRACK Else ShibaUI_TrackColor = CLR_LIGHT_TRACK
+End Function
+
+Public Function ShibaUI_ThumbColor() As Long
+    If ShibaUI_IsDark() Then ShibaUI_ThumbColor = CLR_DARK_THUMB Else ShibaUI_ThumbColor = CLR_LIGHT_THUMB
+End Function
+
+Public Function ShibaUI_RowDividerColor() As Long
+    If ShibaUI_IsDark() Then ShibaUI_RowDividerColor = CLR_DARK_DIVIDER Else ShibaUI_RowDividerColor = CLR_LIGHT_DIVIDER
+End Function
+
+Public Function ShibaUI_ZebraColor() As Long
+    If ShibaUI_IsDark() Then ShibaUI_ZebraColor = CLR_DARK_ZEBRA Else ShibaUI_ZebraColor = CLR_LIGHT_ZEBRA
+End Function
+
+Public Function ShibaUI_RowHoverColor() As Long
+    If ShibaUI_IsDark() Then ShibaUI_RowHoverColor = CLR_DARK_ROW_HOVER Else ShibaUI_RowHoverColor = CLR_LIGHT_ROW_HOVER
+End Function
+
+Public Function ShibaUI_AccentTextColor() As Long
+    If ShibaUI_IsDark() Then ShibaUI_AccentTextColor = CLR_DARK_ACCENT_TEXT Else ShibaUI_AccentTextColor = CLR_PRIMARY_TEXT
+End Function
+
+Public Function ShibaUI_DangerFgColor() As Long
+    If ShibaUI_IsDark() Then ShibaUI_DangerFgColor = CLR_DARK_DANGER_FG Else ShibaUI_DangerFgColor = CLR_DANGER_FG
+End Function
+
+Public Function ShibaUI_DangerBorderColor() As Long
+    If ShibaUI_IsDark() Then ShibaUI_DangerBorderColor = CLR_DARK_DANGER_BORDER Else ShibaUI_DangerBorderColor = CLR_DANGER_BORDER
+End Function
+
+Public Function ShibaUI_StatusPillBg() As Long
+    If ShibaUI_IsDark() Then ShibaUI_StatusPillBg = CLR_DARK_STATUS_BG Else ShibaUI_StatusPillBg = CLR_LIGHT_STATUS_BG
+End Function
+
+Public Function ShibaUI_StatusPillFg() As Long
+    If ShibaUI_IsDark() Then ShibaUI_StatusPillFg = CLR_DARK_STATUS_FG Else ShibaUI_StatusPillFg = CLR_LIGHT_STATUS_FG
 End Function
 
 Public Function ShibaUI_SecHoverColor() As Long

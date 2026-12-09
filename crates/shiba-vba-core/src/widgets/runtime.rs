@@ -119,6 +119,12 @@ pub const RUNTIME_ASSETS: &[RuntimeAsset] = &[
         source: include_str!("../../runtime_assets/cls_ShibaListItems.cls"),
     },
     RuntimeAsset {
+        name: "cls_ShibaListRow",
+        kind: ComponentKind::Class,
+        group: "listview",
+        source: include_str!("../../runtime_assets/cls_ShibaListRow.cls"),
+    },
+    RuntimeAsset {
         name: "cls_ShibaListView",
         kind: ComponentKind::Class,
         group: "listview",
@@ -169,12 +175,15 @@ pub fn select_required_runtime_assets(
         }
         let mut src = asset.source.to_string();
         if asset.name == "mod_ShibaUI" {
-            if theme_mode.eq_ignore_ascii_case("dark") {
-                src = src.replace(
-                    "Public Const SHIBA_THEME_MODE As String = \"light\"",
-                    "Public Const SHIBA_THEME_MODE As String = \"dark\"",
-                );
-            }
+            let mode = match theme_mode.to_ascii_lowercase().as_str() {
+                "dark" => "dark",
+                "light" => "light",
+                _ => "auto",
+            };
+            src = src.replace(
+                "Public Const SHIBA_THEME_MODE As String = \"auto\"",
+                &format!("Public Const SHIBA_THEME_MODE As String = \"{}\"", mode),
+            );
             if !need_slider {
                 src = strip_vba_func(&src, "ShibaUI_CreateSlider");
             }

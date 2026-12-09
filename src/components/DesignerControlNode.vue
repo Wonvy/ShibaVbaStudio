@@ -10,6 +10,7 @@
         'is-disabled': control.enabled === false,
         'is-interactive': interactiveMode,
         'is-shiba-skin': skinMode === 'shiba',
+        'is-dark-preview': isDarkPreview,
         'is-mac-font': platformPreview === 'macos',
         'is-drop-target': isDropTarget,
       },
@@ -45,23 +46,26 @@
           v-for="(col, i) in listViewColumns"
           :key="i"
           class="dc-lv-col"
-          :style="{ width: col.width ? `${col.width}px` : undefined, flex: col.width ? 'none' : 1 }"
+          :style="{ flex: `${Math.max(30, col.width || 90)} 1 0%` }"
         >
           {{ col.title }}
         </span>
       </div>
       <div class="dc-lv-body">
-        <div v-for="r in 3" :key="r" class="dc-lv-row" :class="{ active: r === 1 }">
-          <span v-if="listViewCheckboxes" class="dc-lv-chk-col">{{ r === 1 ? '☑' : '☐' }}</span>
+        <div v-for="r in 4" :key="r" class="dc-lv-row" :class="{ active: r === 1, zebra: r % 2 === 0 }">
+          <span v-if="listViewCheckboxes" class="dc-lv-chk-col" :class="{ checked: r <= 2 }">
+            {{ r <= 2 ? '☑' : '☐' }}
+          </span>
           <span
             v-for="(col, i) in listViewColumns"
             :key="i"
             class="dc-lv-cell"
-            :style="{ width: col.width ? `${col.width}px` : undefined, flex: col.width ? 'none' : 1 }"
+            :style="{ flex: `${Math.max(30, col.width || 90)} 1 0%` }"
           >
-            {{ i === 0 ? r : `${col.title} #${r}` }}
+            {{ i === 0 ? `0${r}` : `${col.title} #${r}` }}
           </span>
         </div>
+        <div class="dc-lv-vscroll"><span class="dc-lv-vthumb"></span></div>
       </div>
     </div>
 
@@ -176,6 +180,7 @@
           :show-outlines="showOutlines"
           :interactive-mode="interactiveMode"
           :skin-mode="skinMode"
+          :canvas-theme="canvasTheme"
           :platform-preview="platformPreview"
           :form-back-color="control.backColor || formBackColor"
           :form-font-name="control.fontName || formFontName"
@@ -214,6 +219,7 @@
           :show-outlines="showOutlines"
           :interactive-mode="interactiveMode"
           :skin-mode="skinMode"
+          :canvas-theme="canvasTheme"
           :platform-preview="platformPreview"
           :form-back-color="control.backColor || formBackColor"
           :form-font-name="control.fontName || formFontName"
@@ -298,6 +304,7 @@ const props = defineProps<{
   showOutlines: boolean
   interactiveMode: boolean
   skinMode: 'shiba' | 'native'
+  canvasTheme?: 'light' | 'dark'
   platformPreview: 'windows' | 'macos'
   formBackColor: string
   formFontName: string
@@ -328,6 +335,34 @@ watch(
 const isSelected = computed(() =>
   props.selectedNames.some((n) => n.toLowerCase() === props.control.name.toLowerCase())
 )
+const isDarkPreview = computed(() => props.skinMode === 'shiba' && props.canvasTheme === 'dark')
+
+function hexLuminance(hex?: string): number | null {
+  if (!hex) return null
+  const s = hex.trim().replace(/^#/, '')
+  if (s.length !== 6) return null
+  const r = parseInt(s.slice(0, 2), 16)
+  const g = parseInt(s.slice(2, 4), 16)
+  const b = parseInt(s.slice(4, 6), 16)
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null
+  return 0.299 * r + 0.587 * g + 0.114 * b
+}
+
+function isDarkHex(hex?: string): boolean {
+  const lum = hexLuminance(hex)
+  return lum !== null && lum < 75
+}
+
+function isLightNeutralHex(hex?: string): boolean {
+  if (!hex) return true
+  const s = hex.trim().replace(/^#/, '')
+  if (s.length !== 6) return false
+  const r = parseInt(s.slice(0, 2), 16)
+  const g = parseInt(s.slice(2, 4), 16)
+  const b = parseInt(s.slice(4, 6), 16)
+  const diff = Math.max(r, g, b) - Math.min(r, g, b)
+  return diff <= 16 && r >= 185
+}
 
 const tooltip = computed(() => {
   const c = props.control
@@ -433,17 +468,63 @@ const onSwitchClick = (e: MouseEvent) => {
 // ShibaFlatButton helpers
 const flatBtnRole = computed(() => String(props.control.widgetProps?.role || 'secondary'))
 const flatBtnStyle = computed(() => {
-  if (flatBtnRole.value === 'primary') return { backgroundColor: '#E39123', color: '#FFFFFF', borderColor: '#E39123' }
-  if (flatBtnRole.value === 'danger') return { backgroundColor: '#FFFFFF', color: '#DC2626', borderColor: '#F5D4D4' }
+  if (flatBtnRole.value === 'primary') {
+    return { backgroundColor: '#E39123', color: '#FFFFFF', borderColor: '#E39123' }
+  }
+  if (isDarkPreview.value) {
+    if (flatBtnRole.value === 'danger') {
+      return { backgroundColor: '#3B181A', color: '#F87171', borderColor: '#7F2929' }
+    }
+    return { backgroundColor: '#26262A', color: '#F4F4F6', borderColor: '#3F3F46' }
+  }
+  if (flatBtnRole.value === 'danger') {
+    return { backgroundColor: '#FEF2F2', color: '#DC2626', borderColor: '#FECACA' }
+  }
   return { backgroundColor: '#FFFFFF', color: '#27272A', borderColor: '#E0E0E6' }
 })
 
 const labelStyle = computed(() => {
   const isPill = props.control.backStyle === 1 && props.control.textAlign === 'center'
+  let fg = props.control.foreColor || '#27272A'
+  let bg = props.control.backStyle === 1 && props.control.backColor ? props.control.backColor : 'transparent'
+  let borderCol = props.control.borderColor || '#D4D4D8'
+
+  if (isDarkPreview.value) {
+    const n = (props.control.name || '').toLowerCase()
+    const bgUp = (props.control.backColor || '').toUpperCase()
+    const fgUp = (props.control.foreColor || '').toUpperCase()
+    borderCol = '#3F3F46'
+    if (bgUp === '#ECFDF5') {
+      bg = '#143528'
+      fg = '#4ADE80'
+    } else if (bgUp === '#FFF6EB' || bgUp === '#FFF7ED') {
+      bg = '#3B2814'
+      fg = '#F5B041'
+    } else if (n.startsWith('lblbadge') || n.startsWith('lblpill') || n.startsWith('lblchip')) {
+      if (bg !== 'transparent' && !isDarkHex(bg) && bgUp !== '#E39123') {
+        bg = '#2E2E34'
+        fg = '#F4F4F6'
+      }
+    } else if (bg !== 'transparent') {
+      if (bgUp === '#E4E4E7' || bgUp === '#E0E0E6') bg = '#3F3F46'
+      else if (bgUp === '#F4F4F5' || bgUp === '#EBEBEF') bg = '#2E2E34'
+      else if (isLightNeutralHex(bg)) bg = '#26262A'
+    }
+    if (fgUp === '#71717A' || fgUp === '#52525B') {
+      fg = '#A1A1AA'
+    } else if (fgUp === '#B86B0A') {
+      fg = '#F5B041'
+    } else if (fgUp === '#DC2626' || fgUp === '#FF0000') {
+      fg = '#F87171'
+    } else if (isDarkHex(fg)) {
+      fg = '#F4F4F6'
+    }
+  }
+
   return {
-    color: props.control.foreColor || '#27272A',
-    backgroundColor: props.control.backStyle === 1 && props.control.backColor ? props.control.backColor : 'transparent',
-    border: props.control.borderStyle === 1 ? `1px solid ${props.control.borderColor || '#D4D4D8'}` : 'none',
+    color: fg,
+    backgroundColor: bg,
+    border: props.control.borderStyle === 1 ? `1px solid ${borderCol}` : 'none',
     textAlign: (props.control.textAlign as 'left' | 'center' | 'right') || 'left',
     ...(isPill
       ? {
@@ -459,6 +540,13 @@ const labelStyle = computed(() => {
 
 const buttonStyle = computed(() => {
   if (props.skinMode === 'shiba') {
+    if (isDarkPreview.value) {
+      return {
+        color: '#F4F4F6',
+        backgroundColor: '#26262A',
+        borderColor: '#3F3F46',
+      }
+    }
     return {
       color: props.control.foreColor || '#27272A',
       backgroundColor: props.control.backColor || '#FFFFFF',
@@ -471,19 +559,45 @@ const buttonStyle = computed(() => {
   }
 })
 
-const inputStyle = computed(() => ({
-  color: props.control.foreColor || '#000000',
-  backgroundColor: props.control.backColor || '#FFFFFF',
-  textAlign: (props.control.textAlign as 'left' | 'center' | 'right') || 'left',
-}))
+const inputStyle = computed(() => {
+  if (isDarkPreview.value) {
+    return {
+      color: '#F4F4F6',
+      backgroundColor: '#26262A',
+      borderColor: '#4B4B54',
+      textAlign: (props.control.textAlign as 'left' | 'center' | 'right') || 'left',
+    }
+  }
+  return {
+    color: props.control.foreColor || '#000000',
+    backgroundColor: props.control.backColor || '#FFFFFF',
+    textAlign: (props.control.textAlign as 'left' | 'center' | 'right') || 'left',
+  }
+})
 
 const checkStyle = computed(() => ({
-  color: props.control.foreColor || '#27272A',
-  backgroundColor: props.control.backStyle === 1 && props.control.backColor ? props.control.backColor : 'transparent',
+  color: isDarkPreview.value ? '#F4F4F6' : props.control.foreColor || '#27272A',
+  backgroundColor:
+    !isDarkPreview.value && props.control.backStyle === 1 && props.control.backColor
+      ? props.control.backColor
+      : 'transparent',
 }))
 
 const frameStyle = computed(() => {
   const borderless = props.control.type === 'Frame' && props.control.borderStyle === 0 && !props.control.caption
+  if (isDarkPreview.value) {
+    const keepDark = props.control.backColor && isDarkHex(props.control.backColor)
+    const bg = keepDark
+      ? props.control.backColor
+      : (props.control.backColor || '').toUpperCase() === '#F4F4F5'
+      ? '#2E2E34'
+      : '#26262A'
+    return {
+      color: '#F4F4F6',
+      backgroundColor: bg,
+      ...(borderless ? { border: 'none', borderRadius: '0' } : { borderColor: '#3F3F46' }),
+    }
+  }
   return {
     color: props.control.foreColor || '#27272A',
     backgroundColor: props.control.backColor || (props.skinMode === 'shiba' ? '#FFFFFF' : props.formBackColor || '#F0F0F0'),
@@ -496,8 +610,10 @@ const frameStyle = computed(() => {
 })
 
 const frameLegendStyle = computed(() => ({
-  color: props.control.foreColor || '#71717A',
-  backgroundColor: props.control.backColor || (props.skinMode === 'shiba' ? '#FFFFFF' : props.formBackColor || '#F0F0F0'),
+  color: isDarkPreview.value ? '#A1A1AA' : props.control.foreColor || '#71717A',
+  backgroundColor: isDarkPreview.value
+    ? '#26262A'
+    : props.control.backColor || (props.skinMode === 'shiba' ? '#FFFFFF' : props.formBackColor || '#F0F0F0'),
 }))
 
 const isChecked = computed(() => {
@@ -683,18 +799,36 @@ const onContainerDrop = (e: DragEvent) => {
   color: #52525b;
   padding: 0 4px;
 }
-.dc-lv-body { flex: 1; overflow: hidden; }
+.dc-lv-body { position: relative; flex: 1; overflow: hidden; padding-right: 8px; }
 .dc-lv-row {
   display: flex;
   align-items: center;
   height: 20px;
   padding: 0 4px;
   font-size: 10.5px;
-  border-bottom: 1px solid #f4f4f5;
+  border-bottom: 1px solid #f0f0f4;
 }
-.dc-lv-row.active { background: #fff6eb; color: #b86b0a; }
-.dc-lv-chk-col { width: 18px; flex-shrink: 0; text-align: center; }
-.dc-lv-col, .dc-lv-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 4px; }
+.dc-lv-row.zebra { background: #fafafa; }
+.dc-lv-row.active { background: #fff6eb; color: #b86b0a; font-weight: 500; }
+.dc-lv-chk-col { width: 18px; flex-shrink: 0; text-align: center; color: #71717a; }
+.dc-lv-chk-col.checked { color: #e39123; }
+.dc-lv-vscroll {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  bottom: 2px;
+  width: 5px;
+  border-radius: 99px;
+  background: #f0f0f4;
+}
+.dc-lv-vthumb {
+  display: block;
+  width: 100%;
+  height: 46%;
+  border-radius: 99px;
+  background: #c8c8d0;
+}
+.dc-lv-col, .dc-lv-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 4px; min-width: 0; }
 
 /* ShibaProgressBar */
 .dc-shiba-progress {
@@ -1175,4 +1309,53 @@ const onContainerDrop = (e: DragEvent) => {
 }
 .dc-ax-name { font-weight: 600; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dc-ax-sub { font-size: 9.5px; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- PowerPoint Dark Theme Preview (mirrors mod_ShibaUI.bas Dark Palette across all 19 controls) ---- */
+.is-dark-preview .dc-slider-track { background: #383840; }
+.is-dark-preview .dc-slider-thumb { border-color: #26262a; }
+.is-dark-preview .dc-slider-val { color: #a1a1aa; }
+
+.is-dark-preview .dc-shiba-listview { background: #26262a; border-color: #3f3f46; color: #f4f4f6; }
+.is-dark-preview .dc-lv-header { background: #2e2e34; border-bottom-color: #3f3f46; color: #a1a1aa; }
+.is-dark-preview .dc-lv-row { border-bottom-color: #32323a; }
+.is-dark-preview .dc-lv-row.zebra { background: #2b2b31; }
+.is-dark-preview .dc-lv-row.active { background: #3b2814; color: #f5b041; }
+.is-dark-preview .dc-lv-vscroll { background: #2e2e34; }
+.is-dark-preview .dc-lv-vthumb { background: #585864; }
+
+.is-dark-preview .dc-shiba-progress { background: #383840; border-color: #3f3f46; }
+.is-dark-preview .dc-pb-text { color: #f4f4f6; }
+
+.is-dark-preview .dc-shiba-switch { color: #f4f4f6; }
+.is-dark-preview .dc-sw-track { background: #4b4b54; }
+
+.is-dark-preview .dc-toggle.flat { background: #26262a; border-color: #3f3f46; color: #f4f4f6; }
+.is-dark-preview .dc-toggle.flat.checked { background: #3b2814; border-color: #e39123; color: #f5b041; }
+
+.is-dark-preview .dc-combobox.flat .dc-combo-arrow { border-left-color: #3f3f46; color: #a1a1aa; }
+.is-dark-preview .dc-listbox.flat .dc-lb-scroll { background: #2e2e34; border-left-color: #3f3f46; color: #71717a; }
+.is-dark-preview .dc-chk-box:not(.checked) { background: #26262a; border-color: #52525b; }
+.is-dark-preview .dc-radio-box { background: #26262a; border-color: #52525b; }
+
+.is-dark-preview .dc-multipage.flat .dc-mp-tabs { border-bottom-color: #3f3f46; }
+.is-dark-preview .dc-multipage.flat .dc-mp-tab { color: #a1a1aa; }
+.is-dark-preview .dc-multipage.flat .dc-mp-tab:hover:not(.active) { background: #2e2e34; color: #f4f4f6; }
+.is-dark-preview .dc-multipage.flat .dc-mp-tab.active { color: #f5b041; border-bottom-color: #e39123; }
+
+.is-dark-preview .dc-tabstrip.flat { background: #2e2e34; border-color: #3f3f46; }
+.is-dark-preview .dc-tabstrip.flat .dc-ts-tab { color: #a1a1aa; }
+.is-dark-preview .dc-tabstrip.flat .dc-ts-tab:hover:not(.active) { background: #3b2814; color: #f4f4f6; }
+.is-dark-preview .dc-tabstrip.flat .dc-ts-tab.active { background: #26262a; color: #f5b041; border-color: #3f3f46; }
+
+.is-dark-preview .dc-spin.flat { background: #26262a; border-color: #4b4b54; }
+.is-dark-preview .dc-spin-btn { color: #a1a1aa; }
+.is-dark-preview .dc-spin.flat .dc-spin-btn:hover { background: #3b2814; color: #f5b041; }
+.is-dark-preview .dc-spin-div { background: #3f3f46; }
+
+.is-dark-preview .dc-scroll.flat { background: #2e2e34; border-color: #3f3f46; }
+.is-dark-preview .dc-scroll.flat .dc-scroll-thb { background: #585864; }
+.is-dark-preview .dc-scroll-arr { color: #a1a1aa; }
+
+.is-dark-preview .dc-image.flat { background: #26262a; border-color: #3f3f46; }
+.is-dark-preview .dc-img-ph { color: #a1a1aa; }
 </style>

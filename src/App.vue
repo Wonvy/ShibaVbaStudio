@@ -42,6 +42,10 @@
             <span>VBE 源码反向回写同步…</span>
           </button>
           <div class="title-menu-sep"></div>
+          <button type="button" class="title-menu-item" @click="runMenuAction(openModernizeModal)">
+            <Sparkles :size="13" />
+            <span>旧窗体一键现代化改版…</span>
+          </button>
           <button type="button" class="title-menu-item" @click="runMenuAction(() => (showActiveXModal = true))">
             <ShieldAlert :size="13" />
             <span>ActiveX 跨平台体检 ({{ workspace.activexFindings.length }})</span>
@@ -329,6 +333,7 @@
               @preview-native="() => handleRunActive()"
               @jump-code="jumpToEditorLine"
               @insert-event="insertEventStub"
+              @modernized="onFormModernized"
             />
           </div>
         </div>
@@ -391,6 +396,14 @@
         </span>
         <span
           class="status-item"
+          style="cursor: pointer"
+          title="点击切换编译后窗体在 PowerPoint 中的主题模式（跟随 PPT 自动亮暗 / 固定浅色 / 固定深色）"
+          @click="cycleRuntimeTheme"
+        >
+          {{ runtimeThemeLabel }}
+        </span>
+        <span
+          class="status-item"
           :class="{ warn: workspace.diagnostics.length > 0 }"
           style="cursor: pointer"
           title="查看 Mac 兼容性诊断"
@@ -416,6 +429,55 @@
       @close="showActiveXModal = false"
       @migrate-all="handleMigrateAllActiveX"
     />
+
+    <!-- 旧窗体一键现代化改版弹窗 -->
+    <div v-if="modernizeModal.open" class="modal-backdrop" @click.self="modernizeModal.open = false">
+      <div class="modal-card" style="width: 500px">
+        <div class="modal-header">
+          <span>✦ 旧窗体一键现代化改版</span>
+          <button class="tb-btn icon-only" @click="modernizeModal.open = false">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-field">
+            <label>改版范围</label>
+            <select v-model="modernizeModal.scope">
+              <option value="all">全部窗体（共 {{ formCount }} 个）</option>
+              <option v-if="isFormActive" value="current">仅当前窗体（{{ activeComponent?.name }}）</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>PowerPoint 运行时主题模式</label>
+            <select v-model="modernizeModal.theme">
+              <option value="auto">跟随 PowerPoint 当前亮暗主题自动切换（推荐）</option>
+              <option value="light">固定浅色现代主题 (Light)</option>
+              <option value="dark">固定深色现代主题 (Dark)</option>
+            </select>
+          </div>
+          <label class="chk-line">
+            <input v-model="modernizeModal.migrateActivex" type="checkbox" />
+            <span>自动将 Windows ActiveX（Slider / ListView / ProgressBar）重绘为纯 MSForms 跨平台自绘控件</span>
+          </label>
+          <label class="chk-line">
+            <input v-model="modernizeModal.convertButtons" type="checkbox" />
+            <span>将传统 3D 按钮 (CommandButton) 升级为语义扁平按钮（保留原控件名与 Click 事件）</span>
+          </label>
+          <label class="chk-line">
+            <input v-model="modernizeModal.restyleSurfaces" type="checkbox" />
+            <span>清除 3D 凹凸边框与旧灰/Win 蓝底色，升级为现代卡片、细线输入框与透明选项</span>
+          </label>
+          <label class="chk-line">
+            <input v-model="modernizeModal.upgradeTypography" type="checkbox" />
+            <span>统一升级宋体 / MS Sans Serif 等旧字体为 Microsoft YaHei UI（Mac 自动映射苹方）</span>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button class="tb-btn" @click="modernizeModal.open = false">取消</button>
+          <button class="tb-btn primary" :disabled="modernizeModal.busy" @click="confirmModernizeForms">
+            {{ modernizeModal.busy ? '改版中...' : '开始一键现代化改版' }}
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- 新建组件弹窗 -->
     <div v-if="createModal.open" class="modal-backdrop" @click.self="createModal.open = false">
@@ -540,6 +602,7 @@ import {
   RefreshCw,
   Save,
   ShieldAlert,
+  Sparkles,
   Square,
   Sun,
   Wand2,
@@ -550,6 +613,7 @@ import type {
   ComponentKind,
   DiagnosticItem,
   HostApp,
+  ModernizeReport,
   PlatformInfo,
   UserFormLayout,
   VbaComponent,
@@ -763,6 +827,35 @@ const initModal = reactive<{ open: boolean; name: string; host: HostApp; dir: st
   name: 'MyShibaPlugin',
   host: 'powerpoint',
   dir: '',
+})
+
+const modernizeModal = reactive<{
+  open: boolean
+  scope: 'all' | 'current'
+  theme: 'auto' | 'light' | 'dark'
+  migrateActivex: boolean
+  convertButtons: boolean
+  restyleSurfaces: boolean
+  upgradeTypography: boolean
+  busy: boolean
+}>({
+  open: false,
+  scope: 'all',
+  theme: 'auto',
+  migrateActivex: true,
+  convertButtons: true,
+  restyleSurfaces: true,
+  upgradeTypography: true,
+  busy: false,
+})
+
+const formCount = computed(() => workspace.value.components.filter((c) => c.kind === 'form').length)
+
+const runtimeThemeLabel = computed(() => {
+  const m = (workspace.value.manifest.shibaRuntime?.theme || 'auto').toLowerCase()
+  if (m === 'dark') return 'PPT主题: 深色'
+  if (m === 'light') return 'PPT主题: 浅色'
+  return 'PPT主题: 自动跟随'
 })
 
 const activeComponent = computed<VbaComponent | null>(() => {
@@ -1121,6 +1214,80 @@ async function confirmUnpack() {
 
 function openInitModal() {
   initModal.open = true
+}
+
+function openModernizeModal() {
+  modernizeModal.scope = isFormActive.value ? 'current' : 'all'
+  const curTheme = (workspace.value.manifest.shibaRuntime?.theme || 'auto').toLowerCase()
+  modernizeModal.theme = curTheme === 'dark' || curTheme === 'light' ? curTheme : 'auto'
+  modernizeModal.open = true
+}
+
+function onFormModernized(rep: ModernizeReport) {
+  const summary = `已现代化改版 ${rep.formNames[0] || ''}：扁平按钮 ${rep.buttonsConverted} / ActiveX 重绘 ${rep.activexMigrated} / 卡片容器 ${rep.containersRestyled} / 扁平控件 ${rep.controlsFlattened}`
+  log(`${summary}（按 Ctrl+S 保存，或 Ctrl+Z 撤销）`, 'success')
+  showToast('已完成现代 UI 改版（Ctrl+S 保存 / Ctrl+Z 撤销）', 'success')
+}
+
+async function confirmModernizeForms() {
+  if (modernizeModal.busy) return
+  modernizeModal.busy = true
+  try {
+    const targetForm =
+      modernizeModal.scope === 'current' && isFormActive.value && activeComponent.value
+        ? activeComponent.value.name
+        : null
+    const rep = await api.modernizeWorkspaceForms(workspace.value.rootDir, targetForm, {
+      theme: modernizeModal.theme,
+      migrateActivex: modernizeModal.migrateActivex,
+      convertButtons: modernizeModal.convertButtons,
+      restyleSurfaces: modernizeModal.restyleSurfaces,
+      upgradeTypography: modernizeModal.upgradeTypography,
+    })
+    modernizeModal.open = false
+    if (api.isTauriEnv()) {
+      const keepName = activeComponentName.value
+      const ws = await api.loadWorkspace(workspace.value.rootDir)
+      workspace.value = ws
+      layoutDirty.value = false
+      if (keepName) {
+        const found = ws.components.find((c) => c.name === keepName)
+        if (found) selectComponent(found)
+      }
+    }
+    const msg = `一键现代化改版完成：${rep.formsModernized} 个窗体（ActiveX 重绘 ${rep.activexMigrated} / 按钮升级 ${rep.buttonsConverted} / 卡片容器 ${rep.containersRestyled} / 主题=${rep.themeMode}）`
+    log(msg, 'success')
+    showToast(msg, 'success')
+  } catch (err) {
+    log(`现代化改版失败: ${String(err)}`, 'error')
+    showToast(String(err), 'error')
+  } finally {
+    modernizeModal.busy = false
+  }
+}
+
+async function cycleRuntimeTheme() {
+  const cur = (workspace.value.manifest.shibaRuntime?.theme || 'auto').toLowerCase()
+  const next: 'auto' | 'light' | 'dark' = cur === 'auto' ? 'light' : cur === 'light' ? 'dark' : 'auto'
+  try {
+    await api.setWorkspaceRuntimeTheme(workspace.value.rootDir, next)
+    if (!workspace.value.manifest.shibaRuntime) {
+      workspace.value.manifest.shibaRuntime = {
+        theme: next,
+        flatUI: true,
+        macCompat: true,
+        treeShake: true,
+        convertCommandButtons: false,
+      }
+    } else {
+      workspace.value.manifest.shibaRuntime.theme = next
+    }
+    const label = next === 'auto' ? '跟随 PowerPoint 亮暗自动切换' : next === 'dark' ? '固定深色主题' : '固定浅色主题'
+    log(`已切换窗体运行时主题模式为: ${label} (${next})`, 'info')
+    showToast(`窗体运行时主题：${label}`, 'success')
+  } catch (err) {
+    showToast(String(err), 'error')
+  }
 }
 async function browseInitDir() {
   const d = await api.pickFolder('选择新工程存放目录')

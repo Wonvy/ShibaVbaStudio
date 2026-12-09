@@ -61,6 +61,21 @@ enum Commands {
         #[arg(default_value = ".")]
         dir: PathBuf,
     },
+    /// 一键将模块化工程内旧版 UserForm 自动改版为现代扁平 UI（并启用亮暗自适应主题）
+    Modernize {
+        /// 工程根目录
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// 仅改版指定窗体名称（留空则批量改版全部窗体）
+        #[arg(short, long)]
+        form: Option<String>,
+        /// 目标主题模式 (auto | light | dark)
+        #[arg(short, long, default_value = "auto")]
+        theme: String,
+        /// 保留原生 CommandButton（不转为 ShibaFlatButton）
+        #[arg(long)]
+        keep_native_buttons: bool,
+    },
     /// 将在 Office VBE 中修改过的 .pptm 代码反向同步回 Git 模块化源码
     SyncFrom {
         /// 修改过的 .pptm / .ppam 文件
@@ -194,6 +209,31 @@ fn main() -> Result<()> {
         Commands::MigrateActivex { dir } => {
             let count = workspace::sync::migrate_all_activex_in_workspace(&dir)?;
             println!("已将 {} 个 ActiveX 控件重绘迁移为纯 MSForms 跨平台自绘控件。", count);
+        }
+        Commands::Modernize {
+            dir,
+            form,
+            theme,
+            keep_native_buttons,
+        } => {
+            let opts = widgets::modernize::ModernizeOptions {
+                theme,
+                migrate_activex: true,
+                convert_buttons: !keep_native_buttons,
+                restyle_surfaces: true,
+                upgrade_typography: true,
+            };
+            let rep = workspace::sync::modernize_workspace_forms(&dir, form.as_deref(), &opts)?;
+            println!(
+                "现代化改版完成: {} 个窗体 (ActiveX 重绘 {}, 扁平按钮 {}, 卡片容器 {}, 扁平控件 {}, 字体升级 {}, 主题={})",
+                rep.forms_modernized,
+                rep.activex_migrated,
+                rep.buttons_converted,
+                rep.containers_restyled,
+                rep.controls_flattened,
+                rep.fonts_upgraded,
+                rep.theme_mode
+            );
         }
         Commands::SyncFrom { package, dir } => {
             let files = workspace::sync::sync_from_package(&package, &dir)?;

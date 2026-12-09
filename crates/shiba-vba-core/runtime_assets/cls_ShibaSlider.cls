@@ -102,7 +102,7 @@ Public Sub Attach(ByVal hostFrame As MSForms.Frame, _
         .SpecialEffect = fmSpecialEffectFlat
         .BorderStyle = fmBorderStyleNone
         .BackStyle = fmBackStyleOpaque
-        .BackColor = CLR_LIGHT_TRACK
+        .BackColor = ShibaUI_TrackColor()
     End With
 
     ' 2. 小柴橙已填充进度条
@@ -295,21 +295,25 @@ Private Sub ApplyVisualColors()
     On Error Resume Next
     If Not mReady Then Exit Sub
     If Not mEnabled Then
-        mTrack.BackColor = CLR_LIGHT_TRACK
-        mFill.BackColor = CLR_LIGHT_BORDER
-        mThumb.BackColor = CLR_LIGHT_BORDER
+        mTrack.BackColor = ShibaUI_TrackColor()
+        mFill.BackColor = ShibaUI_BorderColor()
+        mThumb.BackColor = ShibaUI_BorderColor()
+        mThumb.BorderColor = ShibaUI_CardColor()
     ElseIf mDragging Then
-        mTrack.BackColor = CLR_LIGHT_TRACK
+        mTrack.BackColor = ShibaUI_TrackColor()
         mFill.BackColor = CLR_PRIMARY
         mThumb.BackColor = CLR_PRIMARY_DOWN
+        mThumb.BorderColor = ShibaUI_CardColor()
     ElseIf mHovered Then
-        mTrack.BackColor = CLR_LIGHT_TRACK
+        mTrack.BackColor = ShibaUI_TrackColor()
         mFill.BackColor = CLR_PRIMARY
         mThumb.BackColor = CLR_PRIMARY_HOVER
+        mThumb.BorderColor = ShibaUI_CardColor()
     Else
-        mTrack.BackColor = CLR_LIGHT_TRACK
+        mTrack.BackColor = ShibaUI_TrackColor()
         mFill.BackColor = CLR_PRIMARY
         mThumb.BackColor = CLR_PRIMARY
+        mThumb.BorderColor = ShibaUI_CardColor()
     End If
     On Error GoTo 0
 End Sub

@@ -226,6 +226,9 @@ Private Sub StyleContainer(ByVal containerObj As Object, ByVal ctrls As Object, 
             Case "Image"
                 c.SpecialEffect = fmSpecialEffectFlat
                 c.BorderColor = ShibaUI_BorderColor()
+                If c.BackStyle = fmBackStyleOpaque And (origBg = CLR_WHITE Or ShibaUI_IsSystemGray(origBg) Or origBg = CLR_LIGHT_BAR Or origBg = CLR_LIGHT_BG) Then
+                    c.BackColor = ShibaUI_CardColor()
+                End If
                 HookResetControl c
 
             Case Else
@@ -295,7 +298,7 @@ Private Sub StyleLabel(ByVal lbl As MSForms.Label, ByVal origBg As Long, ByVal o
         Exit Sub
     End If
 
-    ' 2. 主题色预览块 / 字体预览 / 幻灯片比例示意块 / 网页风徽章与 Logo 胶囊：保留自身配色
+    ' 2. 主题色预览块 / 字体预览 / 幻灯片比例示意块 / 网页风徽章与 Logo 胶囊：保留自身配色并在深色下自动适配浅色胶囊
     If InStr(1, n, "uithemecolor", vbTextCompare) > 0 _
        Or InStr(1, n, "fonttest", vbTextCompare) > 0 _
        Or Left$(n, 11) = "label_slide" _
@@ -307,11 +310,25 @@ Private Sub StyleLabel(ByVal lbl As MSForms.Label, ByVal origBg As Long, ByVal o
        Or Left$(n, 9) = "lblaccent" Then
         ShibaUI_ApplyFont lbl
         lbl.SpecialEffect = fmSpecialEffectFlat
+        If ShibaUI_IsDark() Then
+            If origBg = CLR_LIGHT_STATUS_BG Then
+                lbl.BackColor = ShibaUI_StatusPillBg()
+                lbl.ForeColor = ShibaUI_StatusPillFg()
+            ElseIf origBg = CLR_SEC_HOVER Or origBg = RGB(255, 247, 237) Then
+                lbl.BackColor = ShibaUI_SecHoverColor()
+                lbl.ForeColor = ShibaUI_AccentTextColor()
+            ElseIf (Left$(n, 8) = "lblbadge" Or Left$(n, 7) = "lblpill" Or Left$(n, 7) = "lblchip") And lbl.BackStyle = fmBackStyleOpaque And Not ShibaUI_IsDarkSurface(origBg) And origBg <> CLR_PRIMARY Then
+                lbl.BackColor = ShibaUI_BarColor()
+                lbl.ForeColor = ShibaUI_FgColor()
+            ElseIf Left$(n, 9) = "lblaccent" And origFg = CLR_LIGHT_FG Then
+                lbl.ForeColor = ShibaUI_FgColor()
+            End If
+        End If
         HookResetControl lbl
         Exit Sub
     End If
 
-    ' 3. 旧版 #0078D7 空文案底色栏（Label5 / Label15 / Label38 / Label_Footer 等）→ 柔和现代工具条面
+    ' 3. 旧版 #0078D7 空文案底色栏 / 分割线 / 卡片底板 → 自适应深浅主题色
     If Len(Trim$(lbl.Caption)) = 0 And lbl.BackStyle = fmBackStyleOpaque Then
         lbl.SpecialEffect = fmSpecialEffectFlat
         If ShibaUI_IsOldWinBlue(origBg) Or origBg = RGB(100, 100, 100) Then
@@ -320,6 +337,10 @@ Private Sub StyleLabel(ByVal lbl As MSForms.Label, ByVal origBg As Long, ByVal o
             lbl.BorderColor = ShibaUI_BorderColor()
         ElseIf origBg = CLR_WHITE Then
             lbl.BackColor = ShibaUI_CardColor()
+        ElseIf origBg = CLR_LIGHT_BORDER Or origBg = CLR_LIGHT_TRACK Then
+            lbl.BackColor = ShibaUI_BorderColor()
+        ElseIf origBg = CLR_LIGHT_BAR Then
+            lbl.BackColor = ShibaUI_BarColor()
         End If
         HookResetControl lbl
         Exit Sub
@@ -354,11 +375,13 @@ Private Sub StyleLabel(ByVal lbl As MSForms.Label, ByVal origBg As Long, ByVal o
 
     ' 保留红色警告字、品牌橙、次要灰、强调绿；旧 #0078D7 蓝字改小柴橙；其余自适应深浅表面
     If origFg = vbRed Or origFg = RGB(255, 0, 0) Or origFg = CLR_DANGER_FG Then
-        lbl.ForeColor = CLR_DANGER_FG
+        lbl.ForeColor = ShibaUI_DangerFgColor()
     ElseIf ShibaUI_IsOldWinBlue(origFg) Then
         lbl.ForeColor = CLR_PRIMARY
-    ElseIf origFg = CLR_PRIMARY Or origFg = CLR_PRIMARY_TEXT Or origFg = CLR_LIGHT_MUTED Then
-        lbl.ForeColor = origFg
+    ElseIf origFg = CLR_PRIMARY Or origFg = CLR_PRIMARY_TEXT Then
+        lbl.ForeColor = IIf(ShibaUI_IsDark(), ShibaUI_AccentTextColor(), origFg)
+    ElseIf origFg = CLR_LIGHT_MUTED Then
+        lbl.ForeColor = ShibaUI_MutedColor()
     ElseIf onDarkSurface Then
         If origFg = CLR_DARK_MUTED Then
             lbl.ForeColor = CLR_DARK_MUTED
@@ -385,8 +408,8 @@ Private Function StyleFrame(ByVal fra As MSForms.Frame, ByVal origBg As Long) As
     ' 滑块轨道 Frame（frm_ShapeZoom.fra_SliderTrack）
     If InStr(1, n, "slidertrack", vbTextCompare) > 0 Then
         fra.BorderStyle = fmBorderStyleNone
-        fra.BackColor = CLR_LIGHT_TRACK
-        StyleFrame = False
+        fra.BackColor = ShibaUI_TrackColor()
+        StyleFrame = ShibaUI_IsDark()
         Exit Function
     End If
 
@@ -422,6 +445,14 @@ Private Function StyleFrame(ByVal fra As MSForms.Frame, ByVal origBg As Long) As
         ' 无标题容器 Frame：若原本是带 1px 细框的纯白网页风卡片，保留柔和细边框
         If origBg = CLR_WHITE Then
             fra.BackColor = ShibaUI_CardColor()
+            If origBorder = fmBorderStyleSingle Then
+                fra.BorderStyle = fmBorderStyleSingle
+                fra.BorderColor = ShibaUI_BorderColor()
+            Else
+                fra.BorderStyle = fmBorderStyleNone
+            End If
+        ElseIf origBg = CLR_LIGHT_BAR Then
+            fra.BackColor = ShibaUI_BarColor()
             If origBorder = fmBorderStyleSingle Then
                 fra.BorderStyle = fmBorderStyleSingle
                 fra.BorderColor = ShibaUI_BorderColor()

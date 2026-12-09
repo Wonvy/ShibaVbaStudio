@@ -64,7 +64,7 @@ Private Sub ApplyState()
             mBg.BackColor = ShibaUI_CardColor()
             mBg.BorderStyle = fmBorderStyleSingle
             mBg.BorderColor = ShibaUI_BorderColor()
-            mTxt.ForeColor = CLR_PRIMARY_TEXT
+            mTxt.ForeColor = ShibaUI_AccentTextColor()
             mTxt.Font.Bold = True
             If Not mIndicator Is Nothing Then mIndicator.Visible = True
         ElseIf mHovered Then
@@ -85,7 +85,7 @@ Private Sub ApplyState()
         ' 现代网页下划线风格（用于 MultiPage）
         If mActive Then
             mBg.BackStyle = fmBackStyleTransparent
-            mTxt.ForeColor = CLR_PRIMARY_TEXT
+            mTxt.ForeColor = ShibaUI_AccentTextColor()
             mTxt.Font.Bold = True
             If Not mIndicator Is Nothing Then
                 mIndicator.Visible = True

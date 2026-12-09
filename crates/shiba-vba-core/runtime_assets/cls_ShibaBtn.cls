@@ -301,8 +301,8 @@ Private Sub InitColors(ByVal role As Long)
 
         Case SHIBA_ROLE_DANGER
             mNormalBg = ShibaUI_CardColor()
-            mNormalFg = CLR_DANGER_FG
-            mNormalBorder = CLR_DANGER_BORDER
+            mNormalFg = ShibaUI_DangerFgColor()
+            mNormalBorder = ShibaUI_DangerBorderColor()
             mNormalBorderStyle = fmBorderStyleSingle
             mHoverBg = CLR_DANGER_HOVER
             mHoverFg = CLR_WHITE
@@ -319,11 +319,7 @@ Private Sub InitColors(ByVal role As Long)
             mNormalBorder = ShibaUI_BorderColor()
             mNormalBorderStyle = fmBorderStyleSingle
             mHoverBg = ShibaUI_SecHoverColor()
-            If ShibaUI_IsDark() Then
-                mHoverFg = CLR_PRIMARY
-            Else
-                mHoverFg = CLR_PRIMARY_TEXT
-            End If
+            mHoverFg = ShibaUI_AccentTextColor()
             mHoverBorder = CLR_PRIMARY
             mHoverBorderStyle = fmBorderStyleSingle
             mDownBg = ShibaUI_SecDownColor()
