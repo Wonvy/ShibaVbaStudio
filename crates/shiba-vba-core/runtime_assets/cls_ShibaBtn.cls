@@ -72,13 +72,78 @@ Public Sub SetCaptionText(ByVal newCap As String)
 End Sub
 
 Public Sub AttachCommandButton(ByVal btn As MSForms.CommandButton, ByVal host As cls_ShibaFormHost, ByVal role As Long)
+    On Error GoTo fallbackCmd
     Set mCmd = btn
     Set mHost = host
     mBtnName = btn.Name
     mCaption = btn.Caption
-    mMode = 0
     mRole = role
     InitColors role
+
+    Dim parentCtrls As Object
+    Set parentCtrls = btn.Parent.Controls
+    If parentCtrls Is Nothing Then GoTo fallbackCmd
+
+    Dim bgName As String, txName As String, htName As String
+    bgName = "__sbbg_" & btn.Name
+    txName = "__sbtx_" & btn.Name
+    htName = "__sbht_" & btn.Name
+
+    Set mBg = parentCtrls.Add("Forms.Label.1", bgName, True)
+    With mBg
+        .Caption = ""
+        .Left = btn.Left: .Top = btn.Top: .Width = btn.Width: .Height = btn.Height
+        .Visible = btn.Visible: .Enabled = btn.Enabled
+        .BackStyle = fmBackStyleOpaque
+        .SpecialEffect = fmSpecialEffectFlat
+        .BorderStyle = mNormalBorderStyle
+        .BorderColor = mNormalBorder
+        .BackColor = mNormalBg
+    End With
+
+    Set mTxt = parentCtrls.Add("Forms.Label.1", txName, True)
+    With mTxt
+        .Caption = mCaption
+        .Visible = btn.Visible: .Enabled = btn.Enabled
+        .BackStyle = fmBackStyleTransparent
+        .SpecialEffect = fmSpecialEffectFlat
+        .BorderStyle = fmBorderStyleNone
+        .TextAlign = fmTextAlignCenter
+        .WordWrap = True
+        .Font.Name = btn.Font.Name
+        .Font.Size = btn.Font.Size
+        .Font.Bold = btn.Font.Bold
+        .Font.Italic = btn.Font.Italic
+        .ForeColor = IIf(btn.Enabled, mNormalFg, ShibaUI_MutedColor())
+    End With
+
+    Set mLbl = parentCtrls.Add("Forms.Label.1", htName, True)
+    With mLbl
+        .Caption = ""
+        .Left = btn.Left: .Top = btn.Top: .Width = btn.Width: .Height = btn.Height
+        .Visible = btn.Visible: .Enabled = btn.Enabled
+        .BackStyle = fmBackStyleTransparent
+        .SpecialEffect = fmSpecialEffectFlat
+        .BorderStyle = fmBorderStyleNone
+        If Len(btn.ControlTipText) > 0 Then .ControlTipText = btn.ControlTipText
+    End With
+
+    mMode = 3
+    LayoutCenteredText
+    mBg.ZOrder 0
+    mTxt.ZOrder 0
+    mLbl.ZOrder 0
+
+    ' 隐藏原生 3D CommandButton（点击扁平热区时通过 mCmd.Value = True 触发原 _Click 事件）
+    btn.Visible = False
+    ApplyNormal
+    Exit Sub
+
+fallbackCmd:
+    Set mBg = Nothing
+    Set mTxt = Nothing
+    Set mLbl = Nothing
+    mMode = 0
     ApplyNormal
 End Sub
 
@@ -293,7 +358,7 @@ End Sub
 Private Sub ApplyState(ByVal bg As Long, ByVal fg As Long, ByVal bdr As Long, ByVal bdrStyle As Long)
     On Error Resume Next
     Select Case mMode
-        Case 2
+        Case 2, 3
             If Not mBg Is Nothing Then
                 mBg.BackColor = bg
                 mBg.BorderStyle = bdrStyle
@@ -301,7 +366,11 @@ Private Sub ApplyState(ByVal bg As Long, ByVal fg As Long, ByVal bdr As Long, By
             End If
             If Not mTxt Is Nothing Then
                 Dim isDisabled As Boolean
-                If Not mLbl Is Nothing Then isDisabled = (Not mLbl.Enabled)
+                If mMode = 3 And Not mCmd Is Nothing Then
+                    isDisabled = (Not mCmd.Enabled)
+                ElseIf Not mLbl Is Nothing Then
+                    isDisabled = (Not mLbl.Enabled)
+                End If
                 If isDisabled Then
                     mTxt.ForeColor = ShibaUI_MutedColor()
                 Else
@@ -339,6 +408,16 @@ Private Sub mCmd_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal 
 End Sub
 
 ' ---- 扁平 Label 按钮事件 ----
+Private Sub mLbl_Click()
+    On Error Resume Next
+    If mMode = 3 And Not mCmd Is Nothing Then
+        If mCmd.Enabled Then
+            mCmd.Value = True
+        End If
+    End If
+    On Error GoTo 0
+End Sub
+
 Private Sub mLbl_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     ApplyHover
 End Sub

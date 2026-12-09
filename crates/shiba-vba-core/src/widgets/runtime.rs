@@ -47,6 +47,36 @@ pub const RUNTIME_ASSETS: &[RuntimeAsset] = &[
         source: include_str!("../../runtime_assets/cls_ShibaReset.cls"),
     },
     RuntimeAsset {
+        name: "cls_ShibaTabItem",
+        kind: ComponentKind::Class,
+        group: "ui",
+        source: include_str!("../../runtime_assets/cls_ShibaTabItem.cls"),
+    },
+    RuntimeAsset {
+        name: "cls_ShibaTabs",
+        kind: ComponentKind::Class,
+        group: "ui",
+        source: include_str!("../../runtime_assets/cls_ShibaTabs.cls"),
+    },
+    RuntimeAsset {
+        name: "cls_ShibaSpin",
+        kind: ComponentKind::Class,
+        group: "ui",
+        source: include_str!("../../runtime_assets/cls_ShibaSpin.cls"),
+    },
+    RuntimeAsset {
+        name: "cls_ShibaScroll",
+        kind: ComponentKind::Class,
+        group: "ui",
+        source: include_str!("../../runtime_assets/cls_ShibaScroll.cls"),
+    },
+    RuntimeAsset {
+        name: "cls_ShibaToggle",
+        kind: ComponentKind::Class,
+        group: "ui",
+        source: include_str!("../../runtime_assets/cls_ShibaToggle.cls"),
+    },
+    RuntimeAsset {
         name: "cls_ShibaSlider",
         kind: ComponentKind::Class,
         group: "slider",

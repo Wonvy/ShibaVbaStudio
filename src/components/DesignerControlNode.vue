@@ -100,12 +100,22 @@
       {{ control.caption }}
     </div>
 
-    <!-- 7. CommandButton -->
+    <!-- 7. CommandButton & ToggleButton -->
     <div
-      v-else-if="control.type === 'CommandButton' || control.type === 'ToggleButton'"
+      v-else-if="control.type === 'CommandButton'"
       class="dc-button"
       :class="{ flat: skinMode === 'shiba' }"
       :style="buttonStyle"
+    >
+      <span>{{ control.caption || control.name }}</span>
+    </div>
+
+    <div
+      v-else-if="control.type === 'ToggleButton'"
+      class="dc-toggle"
+      :class="{ flat: skinMode === 'shiba', checked: isChecked }"
+      :style="skinMode === 'shiba' ? undefined : buttonStyle"
+      @click="onToggleClick"
     >
       <span>{{ control.caption || control.name }}</span>
     </div>
@@ -182,7 +192,7 @@
     </div>
 
     <!-- 14. MultiPage (可点击切换页签 + 支持往激活页拖入控件！) -->
-    <div v-else-if="control.type === 'MultiPage'" class="dc-multipage" :style="frameStyle">
+    <div v-else-if="control.type === 'MultiPage'" class="dc-multipage" :class="{ flat: skinMode === 'shiba' }" :style="frameStyle">
       <div class="dc-mp-tabs">
         <button
           v-for="(cap, idx) in multiPageTabs"
@@ -219,38 +229,38 @@
       </div>
     </div>
 
-    <!-- 15. TabStrip -->
-    <div v-else-if="control.type === 'TabStrip'" class="dc-multipage" :style="frameStyle">
-      <div class="dc-mp-tabs">
+    <!-- 15. TabStrip (Shiba 皮肤下呈现代分段胶囊选项卡) -->
+    <div v-else-if="control.type === 'TabStrip'" class="dc-tabstrip" :class="{ flat: skinMode === 'shiba' }">
+      <div class="dc-ts-tabs">
         <button
           v-for="(cap, idx) in control.tabCaptions?.length ? control.tabCaptions : ['Tab1', 'Tab2']"
           :key="idx"
           type="button"
-          class="dc-mp-tab"
+          class="dc-ts-tab"
           :class="{ active: idx === activePageIdx }"
           @click.stop="activePageIdx = idx"
         >
           {{ cap }}
         </button>
       </div>
-      <div class="dc-mp-page"></div>
     </div>
 
-    <!-- 16. SpinButton -->
-    <div v-else-if="control.type === 'SpinButton'" class="dc-spin" :class="{ horizontal: isHorizontal }">
-      <span>{{ isHorizontal ? '◂' : '▴' }}</span>
-      <span>{{ isHorizontal ? '▸' : '▾' }}</span>
+    <!-- 16. SpinButton (Shiba 皮肤下呈极简 1px 扁平微调器) -->
+    <div v-else-if="control.type === 'SpinButton'" class="dc-spin" :class="{ horizontal: isHorizontal, flat: skinMode === 'shiba' }">
+      <span class="dc-spin-btn">{{ isHorizontal ? '◂' : '▴' }}</span>
+      <span class="dc-spin-div"></span>
+      <span class="dc-spin-btn">{{ isHorizontal ? '▸' : '▾' }}</span>
     </div>
 
-    <!-- 17. ScrollBar -->
-    <div v-else-if="control.type === 'ScrollBar'" class="dc-scroll" :class="{ horizontal: isHorizontal }">
+    <!-- 17. ScrollBar (Shiba 皮肤下呈极简扁平轨道滑块) -->
+    <div v-else-if="control.type === 'ScrollBar'" class="dc-scroll" :class="{ horizontal: isHorizontal, flat: skinMode === 'shiba' }">
       <span class="dc-scroll-arr">{{ isHorizontal ? '◂' : '▴' }}</span>
       <span class="dc-scroll-trk"><span class="dc-scroll-thb"></span></span>
       <span class="dc-scroll-arr">{{ isHorizontal ? '▸' : '▾' }}</span>
     </div>
 
     <!-- 18. Image -->
-    <div v-else-if="control.type === 'Image'" class="dc-image">
+    <div v-else-if="control.type === 'Image'" class="dc-image" :class="{ flat: skinMode === 'shiba' }">
       <img v-if="control.pictureDataUrl" :src="control.pictureDataUrl" class="dc-img-pic" draggable="false" />
       <span v-else class="dc-img-ph">{{ control.name }}</span>
     </div>
@@ -528,6 +538,12 @@ const onLiveTextInput = (e: Event) => {
   emit('update-widget-val', props.control, '__value__', val)
 }
 
+const onToggleClick = (e: MouseEvent) => {
+  if (!props.interactiveMode) return
+  e.stopPropagation()
+  emit('update-widget-val', props.control, '__value__', isChecked.value ? '0' : '1')
+}
+
 const isContainerType = computed(() => props.control.type === 'Frame' || props.control.type === 'MultiPage')
 
 const onContainerDragOver = (e: DragEvent) => {
@@ -771,7 +787,38 @@ const onContainerDrop = (e: DragEvent) => {
   box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #b0b0b0;
   padding: 0 6px;
 }
-.dc-button.flat { box-shadow: none; border-radius: 3px; border: 1px solid #e0e0e6; }
+.dc-button.flat { box-shadow: none; border-radius: 3px; border: 1px solid #e0e0e6; transition: background 0.12s, border-color 0.12s; }
+.is-interactive .dc-button.flat:hover { background: #fff6eb !important; border-color: #e39123 !important; color: #b86b0a !important; cursor: pointer; }
+
+.dc-toggle {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #8c8c8c;
+  box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #b0b0b0;
+  padding: 0 6px;
+}
+.dc-toggle.flat {
+  box-shadow: none;
+  border-radius: 3px;
+  border: 1px solid #e0e0e6;
+  background: #ffffff;
+  color: #27272a;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.dc-toggle.flat.checked {
+  background: #fff6eb;
+  border-color: #e39123;
+  color: #b86b0a;
+  font-weight: 600;
+}
+.is-interactive .dc-toggle.flat:hover {
+  border-color: #e39123;
+  background: #fff6eb;
+  cursor: pointer;
+}
 
 .dc-textbox {
   width: 100%;
@@ -803,7 +850,7 @@ const onContainerDrop = (e: DragEvent) => {
   align-items: center;
   padding-left: 5px;
 }
-.dc-combobox.flat { border-color: #dcdce2; border-radius: 2px; }
+.dc-combobox.flat { border-color: #dcdce2; border-radius: 3px; }
 .dc-combo-val { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dc-combo-arrow {
   width: 18px;
@@ -815,6 +862,11 @@ const onContainerDrop = (e: DragEvent) => {
   border-left: 1px solid #d4d4d8;
   font-size: 10px;
 }
+.dc-combobox.flat .dc-combo-arrow {
+  background: transparent;
+  border-left: 1px solid #ededf2;
+  color: #71717a;
+}
 
 .dc-listbox {
   width: 100%;
@@ -822,7 +874,7 @@ const onContainerDrop = (e: DragEvent) => {
   border: 1px solid #8e8e8e;
   display: flex;
 }
-.dc-listbox.flat { border-color: #dcdce2; }
+.dc-listbox.flat { border-color: #dcdce2; border-radius: 3px; overflow: hidden; }
 .dc-lb-content { flex: 1; padding: 3px 5px; overflow: hidden; }
 .dc-lb-scroll {
   width: 14px;
@@ -836,6 +888,12 @@ const onContainerDrop = (e: DragEvent) => {
   color: #71717a;
   padding: 2px 0;
 }
+.dc-listbox.flat .dc-lb-scroll {
+  width: 12px;
+  background: #f6f6f9;
+  border-left: 1px solid #ededf2;
+  color: #a1a1aa;
+}
 
 .dc-check {
   width: 100%;
@@ -848,7 +906,8 @@ const onContainerDrop = (e: DragEvent) => {
 .dc-chk-box {
   width: 13px;
   height: 13px;
-  border: 1px solid #71717a;
+  border-radius: 3px;
+  border: 1px solid #a1a1aa;
   background: #fff;
   display: inline-flex;
   align-items: center;
@@ -894,11 +953,22 @@ const onContainerDrop = (e: DragEvent) => {
   flex-direction: column;
   border: 1px solid #c4c4cc;
 }
+.dc-multipage.flat {
+  border: none;
+  background: transparent !important;
+}
 .dc-mp-tabs {
   display: flex;
   background: #e8e8ec;
   border-bottom: 1px solid #c4c4cc;
   height: 22px;
+}
+.dc-multipage.flat .dc-mp-tabs {
+  height: 26px;
+  background: transparent;
+  border-bottom: 1px solid #e0e0e6;
+  gap: 4px;
+  padding: 0 2px;
 }
 .dc-mp-tab {
   border: none;
@@ -908,12 +978,80 @@ const onContainerDrop = (e: DragEvent) => {
   font-size: 10.5px;
   color: #52525b;
 }
+.dc-multipage.flat .dc-mp-tab {
+  border-right: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 0 12px;
+  font-size: 11px;
+  color: #71717a;
+  border-radius: 3px 3px 0 0;
+  transition: color 0.12s, background 0.12s;
+}
+.dc-multipage.flat .dc-mp-tab:hover:not(.active) {
+  background: #ebebef;
+  color: #27272a;
+}
 .dc-mp-tab.active {
   background: #fff;
   color: #18181b;
   font-weight: 600;
 }
+.dc-multipage.flat .dc-mp-tab.active {
+  background: transparent;
+  color: #b86b0a;
+  border-bottom-color: #e39123;
+  font-weight: 600;
+}
 .dc-mp-page { position: relative; flex: 1; overflow: hidden; }
+
+.dc-tabstrip {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  border: 1px solid #c4c4cc;
+  background: #e8e8ec;
+}
+.dc-tabstrip.flat {
+  border: 1px solid #e0e0e6;
+  background: #ebebef;
+  border-radius: 4px;
+  padding: 2px;
+}
+.dc-ts-tabs {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+}
+.dc-ts-tab {
+  flex: 1;
+  border: none;
+  background: transparent;
+  font-size: 10.5px;
+  color: #52525b;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dc-tabstrip.flat .dc-ts-tab {
+  border-radius: 3px;
+  color: #71717a;
+  position: relative;
+  transition: background 0.12s, color 0.12s;
+}
+.dc-tabstrip.flat .dc-ts-tab:hover:not(.active) {
+  background: #fff6eb;
+  color: #27272a;
+}
+.dc-tabstrip.flat .dc-ts-tab.active {
+  background: #ffffff;
+  color: #b86b0a;
+  font-weight: 600;
+  border: 1px solid #e0e0e6;
+  box-shadow: inset 0 -2px 0 #e39123;
+}
 
 .dc-spin {
   width: 100%;
@@ -923,8 +1061,37 @@ const onContainerDrop = (e: DragEvent) => {
   border: 1px solid #a1a1aa;
   background: #f4f4f6;
 }
+.dc-spin.flat {
+  border: 1px solid #dcdce2;
+  border-radius: 3px;
+  background: #ffffff;
+  overflow: hidden;
+}
 .dc-spin.horizontal { flex-direction: row; }
-.dc-spin span { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 9px; color: #3f3f46; }
+.dc-spin-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5px;
+  line-height: 1;
+  color: #71717a;
+  transition: background 0.1s, color 0.1s;
+}
+.dc-spin.flat .dc-spin-btn:hover {
+  background: #fff6eb;
+  color: #e39123;
+}
+.dc-spin-div {
+  flex: none;
+  height: 1px;
+  width: 100%;
+  background: #e6e6ec;
+}
+.dc-spin.horizontal .dc-spin-div {
+  width: 1px;
+  height: 100%;
+}
 
 .dc-scroll {
   width: 100%;
@@ -934,10 +1101,29 @@ const onContainerDrop = (e: DragEvent) => {
   border: 1px solid #c4c4cc;
   background: #ececef;
 }
+.dc-scroll.flat {
+  border: 1px solid #e0e0e6;
+  border-radius: 3px;
+  background: #ebebef;
+  overflow: hidden;
+}
 .dc-scroll.horizontal { flex-direction: row; }
-.dc-scroll-arr { width: 14px; height: 14px; display: flex; align-items: center; justify-content: center; font-size: 8px; color: #52525b; }
-.dc-scroll-trk { flex: 1; display: flex; align-items: center; justify-content: center; }
-.dc-scroll-thb { width: 65%; height: 65%; background: #c4c4cc; border-radius: 2px; }
+.dc-scroll-arr { width: 14px; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 8px; color: #71717a; flex-shrink: 0; }
+.dc-scroll:not(.horizontal) .dc-scroll-arr { width: 100%; height: 14px; }
+.dc-scroll-trk { flex: 1; display: flex; align-items: center; justify-content: flex-start; padding: 3px 2px; }
+.dc-scroll.flat .dc-scroll-thb {
+  width: 34%;
+  height: 100%;
+  min-width: 18px;
+  background: #c4c4cc;
+  border-radius: 99px;
+}
+.dc-scroll:not(.horizontal).flat .dc-scroll-thb {
+  width: 100%;
+  height: 34%;
+  min-height: 18px;
+}
+.dc-scroll:not(.flat) .dc-scroll-thb { width: 65%; height: 65%; background: #c4c4cc; border-radius: 2px; }
 
 .dc-image {
   width: 100%;
@@ -949,7 +1135,12 @@ const onContainerDrop = (e: DragEvent) => {
   overflow: hidden;
   background: rgba(255, 255, 255, 0.5);
 }
-.dc-img-pic { max-width: 100%; max-height: 100%; object-fit: contain; }
+.dc-image.flat {
+  border: 1px solid #e0e0e6;
+  border-radius: 4px;
+  background: #ffffff;
+}
+.dc-img-pic { width: 100%; height: 100%; object-fit: cover; }
 .dc-img-ph { font-size: 10px; color: #71717a; }
 
 /* Legacy Windows ActiveX Warning Box */

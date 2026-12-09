@@ -19,13 +19,15 @@ Public HostKey As String
 Private mBtns As Collection
 Private mInputs As Collection
 Private mResets As Collection
+Private mExtras As Collection    ' cls_ShibaTabs / cls_ShibaSpin / cls_ShibaScroll / cls_ShibaToggle
 Private mStyled As Collection    ' 已处理控件名集合，防止 MSForms.Controls 扁平枚举导致二次处理
-Private mActiveHover As Object   ' 当前处于悬停态的 cls_ShibaBtn 或 cls_ShibaInput
+Private mActiveHover As Object   ' 当前处于悬停态的交互处理器
 
 Private Sub Class_Initialize()
     Set mBtns = New Collection
     Set mInputs = New Collection
     Set mResets = New Collection
+    Set mExtras = New Collection
     Set mStyled = New Collection
 End Sub
 
@@ -36,6 +38,7 @@ Private Sub Class_Terminate()
     Set mBtns = Nothing
     Set mInputs = Nothing
     Set mResets = Nothing
+    Set mExtras = Nothing
     Set mStyled = Nothing
     On Error GoTo 0
 End Sub
@@ -167,6 +170,22 @@ Private Sub StyleContainer(ByVal containerObj As Object, ByVal ctrls As Object, 
                 For Each pg In c.Pages
                     StyleContainer pg, pg.Controls, False
                 Next pg
+                Dim mpTabs As cls_ShibaTabs
+                Set mpTabs = New cls_ShibaTabs
+                mpTabs.AttachMultiPage c, Me
+                mExtras.Add mpTabs
+
+            Case "TabStrip"
+                Dim tsTabs As cls_ShibaTabs
+                Set tsTabs = New cls_ShibaTabs
+                tsTabs.AttachTabStrip c, Me
+                mExtras.Add tsTabs
+
+            Case "ToggleButton"
+                Dim tglUI As cls_ShibaToggle
+                Set tglUI = New cls_ShibaToggle
+                tglUI.Attach c, Me
+                mExtras.Add tglUI
 
             Case "TextBox"
                 StyleTextBox c
@@ -192,12 +211,21 @@ Private Sub StyleContainer(ByVal containerObj As Object, ByVal ctrls As Object, 
                 c.SpecialEffect = fmSpecialEffectFlat
                 ShibaUI_ApplyFont c
 
-            Case "SpinButton", "ScrollBar"
-                c.BackColor = ShibaUI_CardColor()
-                c.ForeColor = ShibaUI_MutedColor()
+            Case "SpinButton"
+                Dim spnUI As cls_ShibaSpin
+                Set spnUI = New cls_ShibaSpin
+                spnUI.Attach c, Me
+                mExtras.Add spnUI
+
+            Case "ScrollBar"
+                Dim scrUI As cls_ShibaScroll
+                Set scrUI = New cls_ShibaScroll
+                scrUI.Attach c, Me
+                mExtras.Add scrUI
 
             Case "Image"
                 c.SpecialEffect = fmSpecialEffectFlat
+                c.BorderColor = ShibaUI_BorderColor()
                 HookResetControl c
 
             Case Else
