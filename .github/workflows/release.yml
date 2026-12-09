@@ -1,42 +1,406 @@
-name: Build & Release (Windows + macOS Universal)
+name: Release ShibaVBA Studio (Win / macOS / Linux)
 
 on:
   push:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.2.0; leave empty to use package.json version)'
+        required: false
+        default: ''
+      release_notes:
+        description: 'Custom Markdown release notes (leave empty to auto-generate from Git commits)'
+        required: false
+        default: ''
+      draft:
+        description: 'Keep release as Draft instead of publishing immediately'
+        type: boolean
+        default: false
+      prerelease:
+        description: 'Mark release as Pre-release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build-cli-and-ide:
+  # ---------------------------------------------------------------------------
+  # Stage 1: Resolve version, verify tests, generate changelog & Draft Release
+  # ---------------------------------------------------------------------------
+  prepare:
+    name: Prepare Release & Run Checks
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      release_id: ${{ steps.create_release.outputs.release_id }}
+      html_url: ${{ steps.create_release.outputs.html_url }}
+      is_draft: ${{ steps.meta.outputs.is_draft }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+
+      - name: Resolve version & release metadata
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            VERSION="${TAG#v}"
+          else
+            INPUT_VER="${{ inputs.version }}"
+            if [[ -n "$INPUT_VER" ]]; then
+              VERSION="${INPUT_VER#v}"
+            else
+              VERSION="$(node -p "require('./package.json').version")"
+            fi
+            TAG="v${VERSION}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "is_draft=${{ inputs.draft || false }}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release version=${VERSION}, tag=${TAG}"
+
+      - name: Sync version into manifests
+        run: node scripts/sync-version.mjs "${{ steps.meta.outputs.version }}"
+
+      - name: Install frontend dependencies & type-check
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - name: Run Rust core tests
+        run: cargo test -p shiba-vba-core
+
+      - name: Generate Release Notes from Git history
+        id: notes
+        shell: bash
+        env:
+          CUSTOM_NOTES: ${{ inputs.release_notes }}
+          CUR_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          if [[ -n "$CUSTOM_NOTES" ]]; then
+            printf '%s\n' "$CUSTOM_NOTES" > /tmp/release_notes.md
+          else
+            PREV_TAG="$(git tag --sort=-v:refname | grep -v "^${CUR_TAG}$" | head -n 1 || true)"
+            if [[ -n "$PREV_TAG" ]]; then
+              RANGE="${PREV_TAG}..HEAD"
+              COMPARE_NOTE="对比上一版本 \`${PREV_TAG}\` 的变更记录："
+            else
+              RANGE="HEAD"
+              COMPARE_NOTE="首个自动化发布版本变更记录："
+            fi
+
+            FEATS="$(git log "$RANGE" --pretty=format:'- %s (`%h`)' --grep='^feat' || true)"
+            FIXES="$(git log "$RANGE" --pretty=format:'- %s (`%h`)' --grep='^fix' || true)"
+            OTHERS="$(git log "$RANGE" --pretty=format:'- %s (`%h`)' --invert-grep --grep='^feat' --grep='^fix' | head -n 20 || true)"
+
+            {
+              echo "## ShibaVBA Studio ${{ steps.meta.outputs.tag }}"
+              echo ""
+              echo "$COMPARE_NOTE"
+              echo ""
+              if [[ -n "$FEATS" ]]; then
+                echo "### 新特性 (Features)"
+                echo "$FEATS"
+                echo ""
+              fi
+              if [[ -n "$FIXES" ]]; then
+                echo "### 问题修复 (Fixes)"
+                echo "$FIXES"
+                echo ""
+              fi
+              if [[ -n "$OTHERS" ]]; then
+                echo "### 其他优化 (Other Changes)"
+                echo "$OTHERS"
+                echo ""
+              fi
+              echo "### 安装包说明 (Downloads)"
+              echo "- **Windows (x64)**: 推荐下载 \`*-setup.exe\`（或 \`*.msi\`）"
+              echo "- **macOS (Apple Silicon & Intel 通用)**: 下载 \`*_universal.dmg\`"
+              echo "- **Linux (x64)**: 下载 \`*.AppImage\` 或 \`*.deb\`"
+              echo "- **CLI 命令行工具**: 可单独下载各平台 \`shiba-vba-cli-*\` 压缩包"
+            } > /tmp/release_notes.md
+          fi
+          cat /tmp/release_notes.md
+
+      - name: Create or update Draft GitHub Release
+        id: create_release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs')
+            const tag = '${{ steps.meta.outputs.tag }}'
+            const name = `ShibaVBA Studio ${tag}`
+            const body = fs.readFileSync('/tmp/release_notes.md', 'utf8')
+            const prerelease = '${{ inputs.prerelease }}' === 'true' || tag.includes('-')
+            const { owner, repo } = context.repo
+
+            let release = null
+            const releases = await github.paginate(github.rest.repos.listReleases, { owner, repo, per_page: 100 })
+            release = releases.find((r) => r.tag_name === tag)
+
+            if (release) {
+              const updated = await github.rest.repos.updateRelease({
+                owner,
+                repo,
+                release_id: release.id,
+                name,
+                body,
+                draft: true,
+                prerelease,
+              })
+              release = updated.data
+            } else {
+              const created = await github.rest.repos.createRelease({
+                owner,
+                repo,
+                tag_name: tag,
+                target_commitish: context.sha,
+                name,
+                body,
+                draft: true,
+                prerelease,
+              })
+              release = created.data
+            }
+
+            core.setOutput('release_id', String(release.id))
+            core.setOutput('html_url', release.html_url)
+
+  # ---------------------------------------------------------------------------
+  # Stage 2: Cross-platform Desktop IDE + CLI builds & artifact upload
+  # ---------------------------------------------------------------------------
+  build-release:
+    name: Build ${{ matrix.label }}
+    needs: prepare
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-          - os: macos-latest
-            target: universal-apple-darwin
+          - label: Windows x64
+            os: windows-latest
+            tauri_args: ''
+            rust_targets: 'x86_64-pc-windows-msvc'
+            cli_archive: shiba-vba-cli-windows-x64.zip
+          - label: macOS Universal (ARM64 + Intel)
+            os: macos-latest
+            tauri_args: '--target universal-apple-darwin'
+            rust_targets: 'aarch64-apple-darwin,x86_64-apple-darwin'
+            cli_archive: shiba-vba-cli-macos-universal.tar.gz
+          - label: Linux x64
+            os: ubuntu-22.04
+            tauri_args: ''
+            rust_targets: 'x86_64-unknown-linux-gnu'
+            cli_archive: shiba-vba-cli-linux-x64.tar.gz
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Tauri system dependencies
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            libfuse2 \
+            patchelf \
+            libssl-dev \
+            pkg-config
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
         with:
           version: 10
-      - uses: actions/setup-node@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || 'x86_64-pc-windows-msvc' }}
-      - run: pnpm install --frozen-lockfile
-      - name: Run Rust Core Tests
-        run: cargo test -p shiba-vba-core
-      - name: Build CLI
-        run: cargo build --release -p shiba-vba-cli
-      - name: Build Tauri Desktop IDE
+          targets: ${{ matrix.rust_targets }}
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.label }}
+
+      - name: Sync release version into manifests
+        run: node scripts/sync-version.mjs "${{ needs.prepare.outputs.version }}"
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Tauri backend unit tests
+        run: cargo test -p shiba-vba-ide
+
+      - name: Build & Package standalone shiba-vba CLI (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          cargo build --release -p shiba-vba-cli
+          Compress-Archive -Path target/release/shiba-vba.exe -DestinationPath "${{ matrix.cli_archive }}" -Force
+
+      - name: Build & Package standalone shiba-vba CLI (macOS Universal)
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          cargo build --release -p shiba-vba-cli --target aarch64-apple-darwin
+          cargo build --release -p shiba-vba-cli --target x86_64-apple-darwin
+          mkdir -p /tmp/cli_univ
+          lipo -create \
+            target/aarch64-apple-darwin/release/shiba-vba \
+            target/x86_64-apple-darwin/release/shiba-vba \
+            -output /tmp/cli_univ/shiba-vba
+          chmod +x /tmp/cli_univ/shiba-vba
+          tar -czf "${{ matrix.cli_archive }}" -C /tmp/cli_univ shiba-vba
+
+      - name: Build & Package standalone shiba-vba CLI (Linux)
+        if: matrix.os == 'ubuntu-22.04'
+        shell: bash
+        run: |
+          cargo build --release -p shiba-vba-cli
+          tar -czf "${{ matrix.cli_archive }}" -C target/release shiba-vba
+
+      - name: Build & Upload Tauri Desktop Installers
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          args: ${{ matrix.os == 'macos-latest' && '--target universal-apple-darwin' || '' }}
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          args: ${{ matrix.tauri_args }}
+
+      - name: Upload standalone CLI archive to Release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs')
+            const { owner, repo } = context.repo
+            const release_id = Number('${{ needs.prepare.outputs.release_id }}')
+            const fileName = '${{ matrix.cli_archive }}'
+            const data = fs.readFileSync(fileName)
+
+            const { data: assets } = await github.rest.repos.listReleaseAssets({ owner, repo, release_id })
+            const existing = assets.find((a) => a.name === fileName)
+            if (existing) {
+              await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: existing.id })
+            }
+
+            await github.rest.repos.uploadReleaseAsset({
+              owner,
+              repo,
+              release_id,
+              name: fileName,
+              data,
+              headers: {
+                'content-type': fileName.endsWith('.zip') ? 'application/zip' : 'application/gzip',
+                'content-length': data.length,
+              },
+            })
+
+  # ---------------------------------------------------------------------------
+  # Stage 3: Generate latest.json manifest & publish the Release
+  # ---------------------------------------------------------------------------
+  publish:
+    name: Generate latest.json & Publish Release
+    needs: [prepare, build-release]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload latest.json manifest & publish release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo
+            const release_id = Number('${{ needs.prepare.outputs.release_id }}')
+            const version = '${{ needs.prepare.outputs.version }}'
+            const keepDraft = '${{ needs.prepare.outputs.is_draft }}' === 'true'
+
+            const { data: rel } = await github.rest.repos.getRelease({ owner, repo, release_id })
+            const { data: assets } = await github.rest.repos.listReleaseAssets({ owner, repo, release_id, per_page: 100 })
+
+            const pick = (pred) => assets.find((a) => pred(a.name.toLowerCase()))
+            const winAsset = pick((n) => n.endsWith('-setup.exe') || n.endsWith('.exe')) || pick((n) => n.endsWith('.msi'))
+            const macAsset = pick((n) => n.endsWith('.dmg')) || pick((n) => n.endsWith('.app.tar.gz'))
+            const linuxAsset = pick((n) => n.endsWith('.appimage')) || pick((n) => n.endsWith('.deb'))
+
+            const platforms = {}
+            if (winAsset) {
+              platforms['windows-x86_64'] = { url: winAsset.browser_download_url, size: winAsset.size }
+            }
+            if (macAsset) {
+              platforms['darwin-aarch64'] = { url: macAsset.browser_download_url, size: macAsset.size }
+              platforms['darwin-x86_64'] = { url: macAsset.browser_download_url, size: macAsset.size }
+            }
+            if (linuxAsset) {
+              platforms['linux-x86_64'] = { url: linuxAsset.browser_download_url, size: linuxAsset.size }
+            }
+
+            const manifest = {
+              version,
+              name: rel.name || `ShibaVBA Studio v${version}`,
+              notes: rel.body || '',
+              pub_date: new Date().toISOString(),
+              html_url: rel.html_url,
+              platforms,
+            }
+
+            const existingManifest = assets.find((a) => a.name === 'latest.json')
+            if (existingManifest) {
+              await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: existingManifest.id })
+            }
+
+            const manifestBuf = Buffer.from(JSON.stringify(manifest, null, 2) + '\n', 'utf8')
+            await github.rest.repos.uploadReleaseAsset({
+              owner,
+              repo,
+              release_id,
+              name: 'latest.json',
+              data: manifestBuf,
+              headers: {
+                'content-type': 'application/json',
+                'content-length': manifestBuf.length,
+              },
+            })
+
+            if (!keepDraft) {
+              await github.rest.repos.updateRelease({
+                owner,
+                repo,
+                release_id,
+                draft: false,
+              })
+            }
+            console.log(`Release v${version} finalized (draft=${keepDraft}): ${rel.html_url}`)

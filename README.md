@@ -69,3 +69,25 @@ my-ppt-plugin/
 │   └── icon-map.json          # 按钮 ID -> 图标映射
 └── dist/                      # 编译产物（不入 Git）
 ```
+
+---
+
+## GitHub Actions 自动构建与发布（Win / macOS / Linux）
+
+已配置 `.github/workflows/release.yml` 与 `.github/workflows/ci.yml`，自动构建 Windows（`.exe` / `.msi`）、macOS Universal（Apple Silicon + Intel 通用 `.dmg`）、Linux（`.AppImage` / `.deb`）、各平台 `shiba-vba` CLI 压缩包与 `latest.json`（与软件内置自动更新弹窗直连）。
+
+### 方式一：推送版本号 Tag 自动发布（推荐）
+
+```bash
+# 同步版本号到 package.json / Cargo.toml / tauri.conf.json
+pnpm sync-version 0.2.0
+git add package.json Cargo.toml src-tauri/tauri.conf.json
+git commit -m "chore: release v0.2.0"
+git tag v0.2.0
+git push origin main --tags
+```
+
+### 方式二：在 GitHub Actions 页面一键手动发布
+
+打开仓库 **Actions → Release ShibaVBA Studio → Run workflow**，可按需填写版本号、自定义 Markdown 更新说明、是否保持为草稿（Draft）或预发布（Pre-release），点击运行即可全自动打包并发布 Release。
+
