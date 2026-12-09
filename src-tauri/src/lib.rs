@@ -1,5 +1,7 @@
 mod commands;
+mod lang_packs;
 mod runner;
+mod updater;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -40,6 +42,15 @@ pub fn run() {
             commands::run_in_native_office,
             commands::sync_from_package,
             commands::reveal_in_file_manager,
+            commands::get_app_version,
+            commands::check_for_updates,
+            commands::download_and_install_update,
+            commands::open_external_url,
+            commands::list_language_packs,
+            commands::import_language_pack_file,
+            commands::save_language_pack_raw,
+            commands::delete_language_pack,
+            commands::export_text_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ShibaVBA Studio");

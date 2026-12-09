@@ -1,4 +1,6 @@
+use crate::lang_packs::{self, LanguagePackFile};
 use crate::runner::{current_platform_info, reveal_path, run_workspace_entry_in_office, PlatformInfo, RunResult};
+use crate::updater::{self, UpdateCheckResult};
 use serde::Serialize;
 use shiba_vba_core::linter;
 use shiba_vba_core::model::{BuildReport, ComponentKind, DiagnosticItem, HostApp, ProjectManifest, UnpackReport, UserFormLayout};
@@ -210,4 +212,120 @@ pub fn sync_from_package(package_path: String, workspace_dir: String) -> Result<
 #[tauri::command]
 pub fn reveal_in_file_manager(path: String) -> Result<(), String> {
     reveal_path(&path)
+}
+
+#[tauri::command]
+pub fn get_app_version() -> String {
+    updater::current_app_version()
+}
+
+#[tauri::command]
+pub async fn check_for_updates(
+    feed_url: Option<String>,
+    skipped_version: Option<String>,
+    force: bool,
+) -> Result<UpdateCheckResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        updater::check_for_updates(feed_url.as_deref(), skipped_version.as_deref(), force)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn download_and_install_update(
+    app: tauri::AppHandle,
+    download_url: String,
+    asset_name: Option<String>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        updater::download_and_install_update(&app, &download_url, asset_name.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://") && !trimmed.starts_with("http://") {
+        return Err("仅支持打开 http/https 链接".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", trimmed])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+}
+
+fn resolve_lang_packs_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    use tauri::Manager;
+    let base = app
+        .path()
+        .app_local_data_dir()
+        .or_else(|_| app.path().document_dir())
+        .map_err(|e| e.to_string())?;
+    Ok(lang_packs::lang_packs_dir(&base))
+}
+
+#[tauri::command]
+pub fn list_language_packs(app: tauri::AppHandle) -> Result<Vec<LanguagePackFile>, String> {
+    let dir = resolve_lang_packs_dir(&app)?;
+    lang_packs::list_language_packs_in_dir(&dir)
+}
+
+#[tauri::command]
+pub fn import_language_pack_file(
+    app: tauri::AppHandle,
+    file_path: String,
+) -> Result<LanguagePackFile, String> {
+    let p = Path::new(&file_path);
+    let raw = std::fs::read_to_string(p).map_err(|e| format!("读取语言包文件失败: {}", e))?;
+    let stem = p.file_stem().and_then(|s| s.to_str());
+    let dir = resolve_lang_packs_dir(&app)?;
+    lang_packs::save_language_pack_in_dir(&dir, &raw, stem)
+}
+
+#[tauri::command]
+pub fn save_language_pack_raw(
+    app: tauri::AppHandle,
+    raw_json: String,
+    fallback_code: Option<String>,
+) -> Result<LanguagePackFile, String> {
+    let dir = resolve_lang_packs_dir(&app)?;
+    lang_packs::save_language_pack_in_dir(&dir, &raw_json, fallback_code.as_deref())
+}
+
+#[tauri::command]
+pub fn delete_language_pack(app: tauri::AppHandle, code: String) -> Result<(), String> {
+    let dir = resolve_lang_packs_dir(&app)?;
+    lang_packs::delete_language_pack_in_dir(&dir, &code)
+}
+
+#[tauri::command]
+pub fn export_text_file(file_path: String, content: String) -> Result<(), String> {
+    let p = Path::new(&file_path);
+    if let Some(parent) = p.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(p, content).map_err(|e| format!("导出文件失败: {}", e))
 }

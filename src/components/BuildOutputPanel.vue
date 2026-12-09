@@ -8,16 +8,16 @@
       <div class="console-tabs">
         <button class="ctab" :class="{ active: tab === 'logs' }" @click="selectTab('logs')">
           <Terminal :size="12" />
-          <span>输出</span>
+          <span>{{ t('console.tabLogs') }}</span>
         </button>
         <button class="ctab" :class="{ active: tab === 'diagnostics' }" @click="selectTab('diagnostics')">
           <AlertTriangle :size="12" />
-          <span>诊断</span>
+          <span>{{ t('console.tabProblems') }}</span>
           <span v-if="diagnostics.length > 0" class="badge-count warn">{{ diagnostics.length }}</span>
         </button>
         <button class="ctab" :class="{ active: tab === 'artifacts' }" @click="selectTab('artifacts')">
           <Package :size="12" />
-          <span>产物</span>
+          <span>dist/</span>
           <span v-if="lastBuild?.outputs?.length" class="badge-count">{{ lastBuild.outputs.length }}</span>
         </button>
       </div>
@@ -29,12 +29,12 @@
           @click="emit('autofix-mac')"
         >
           <Sparkles :size="12" />
-          <span>一键修复 Mac 隐患</span>
+          <span>{{ t('console.autofixMac') }}</span>
         </button>
-        <button class="tb-btn icon-only" title="清空日志" @click="emit('clear-logs')">
+        <button class="tb-btn icon-only" :title="t('console.clear')" @click="emit('clear-logs')">
           <Trash2 :size="12" />
         </button>
-        <button class="tb-btn icon-only" :title="isCollapsed ? '展开控制台' : '折叠控制台'" @click="toggleCollapsed">
+        <button class="tb-btn icon-only" :title="isCollapsed ? t('console.expand') : t('console.collapse')" @click="toggleCollapsed">
           <ChevronUp v-if="isCollapsed" :size="13" />
           <ChevronDown v-else :size="13" />
         </button>
@@ -48,12 +48,12 @@
           <span class="log-ts">{{ entry.time }}</span>
           <span class="log-msg">{{ entry.text }}</span>
         </div>
-        <div v-if="logs.length === 0" class="empty-msg">准备就绪。按 F7 或点击顶部「编译 .pptm/.ppam」将模块化源码编译为跨平台插件。</div>
+        <div v-if="logs.length === 0" class="empty-msg">{{ t('console.emptyLogs') }}</div>
       </div>
 
       <!-- Mac 兼容性体检 -->
       <div v-else-if="tab === 'diagnostics'" class="diag-list">
-        <div v-if="diagnostics.length === 0" class="empty-msg ok">✓ 全部模块均通过 Mac 跨平台静态兼容性检查！</div>
+        <div v-if="diagnostics.length === 0" class="empty-msg ok">✓ {{ t('console.noProblems') }}</div>
         <button
           v-for="(d, idx) in diagnostics"
           :key="idx"
@@ -69,17 +69,17 @@
 
       <!-- 编译产物 -->
       <div v-else class="artifact-list">
-        <div v-if="!lastBuild" class="empty-msg">尚未编译。Git 仅保存轻量纯文本源码，点击「编译」即可产出 .pptm / .ppam 到 dist/ 目录。</div>
+        <div v-if="!lastBuild" class="empty-msg">{{ t('console.emptyLogs') }}</div>
         <template v-else>
           <div class="build-summary">
-            编译耗时 {{ lastBuild.durationMs }} ms · 模块 {{ lastBuild.moduleCount }} / 类 {{ lastBuild.classCount }} / 窗体 {{ lastBuild.formCount }}
+            {{ lastBuild.durationMs }} ms · Mod {{ lastBuild.moduleCount }} / Cls {{ lastBuild.classCount }} / Form {{ lastBuild.formCount }}
             <span v-if="lastBuild.injectedRuntimeComponents.length">
-              · 自动 Tree-Shake 注入跨平台库：{{ lastBuild.injectedRuntimeComponents.join(', ') }}
+              · Tree-Shake: {{ lastBuild.injectedRuntimeComponents.join(', ') }}
             </span>
           </div>
           <div v-for="outPath in lastBuild.outputs" :key="outPath" class="artifact-row">
             <span class="art-path">{{ outPath }}</span>
-            <button class="tb-btn" @click="emit('reveal-path', outPath)">在文件夹中显示</button>
+            <button class="tb-btn" @click="emit('reveal-path', outPath)">{{ t('console.openDir') }}</button>
           </div>
         </template>
       </div>
@@ -91,6 +91,8 @@
 import { computed, ref } from 'vue'
 import { AlertTriangle, ChevronDown, ChevronUp, Package, Sparkles, Terminal, Trash2 } from 'lucide-vue-next'
 import type { BuildReport, DiagnosticItem } from '../types/ide'
+import { useI18n } from '../i18n'
+const { t } = useI18n()
 
 export interface LogEntry {
   time: string

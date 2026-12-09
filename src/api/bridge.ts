@@ -2,13 +2,16 @@ import type {
   BuildReport,
   ComponentKind,
   DiagnosticItem,
+  DownloadProgressEvent,
   HostApp,
+  LanguagePackFile,
   ModernizeOptions,
   ModernizePreviewResult,
   ModernizeReport,
   PlatformInfo,
   RunResult,
   UnpackReport,
+  UpdateCheckResult,
   UserFormLayout,
   WorkspaceState,
 } from '../types/ide'
@@ -301,6 +304,126 @@ export async function syncFromPackage(
 export async function revealInFileManager(path: string): Promise<void> {
   if (!isTauriEnv()) return
   return tauriInvoke<void>('reveal_in_file_manager', { path })
+}
+
+export async function getAppVersion(): Promise<string> {
+  if (!isTauriEnv()) return '0.1.0'
+  return tauriInvoke<string>('get_app_version')
+}
+
+export async function checkForUpdates(
+  feedUrl?: string | null,
+  skippedVersion?: string | null,
+  force = false
+): Promise<UpdateCheckResult> {
+  if (!isTauriEnv()) {
+    return {
+      currentVersion: '0.1.0',
+      latestVersion: '0.1.0',
+      hasUpdate: false,
+      isSkipped: false,
+      shouldPrompt: false,
+      releaseName: '',
+      releaseNotes: '',
+      publishedAt: '',
+      htmlUrl: 'https://github.com/Wonvy/ShibaVbaStudio/releases',
+      downloadUrl: null,
+      assetName: null,
+      assetSize: null,
+      noReleasesYet: true,
+    }
+  }
+  return tauriInvoke<UpdateCheckResult>('check_for_updates', {
+    feedUrl: feedUrl || null,
+    skippedVersion: skippedVersion || null,
+    force,
+  })
+}
+
+export async function downloadAndInstallUpdate(
+  downloadUrl: string,
+  assetName?: string | null
+): Promise<string> {
+  if (!isTauriEnv()) {
+    window.open(downloadUrl, '_blank')
+    return downloadUrl
+  }
+  return tauriInvoke<string>('download_and_install_update', {
+    downloadUrl,
+    assetName: assetName || null,
+  })
+}
+
+export async function listenUpdateDownloadProgress(
+  cb: (ev: DownloadProgressEvent) => void
+): Promise<() => void> {
+  if (!isTauriEnv()) return () => {}
+  const { listen } = await import('@tauri-apps/api/event')
+  return listen<DownloadProgressEvent>('update-download-progress', (event) => {
+    cb(event.payload)
+  })
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (!isTauriEnv()) {
+    window.open(url, '_blank')
+    return
+  }
+  return tauriInvoke<void>('open_external_url', { url })
+}
+
+export async function listLanguagePacks(): Promise<LanguagePackFile[]> {
+  if (!isTauriEnv()) return []
+  return tauriInvoke<LanguagePackFile[]>('list_language_packs')
+}
+
+export async function pickJsonFile(title = '选择语言包 JSON 文件'): Promise<string | null> {
+  if (!isTauriEnv()) return null
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  const res = await open({
+    directory: false,
+    multiple: false,
+    title,
+    filters: [{ name: 'JSON Language Pack', extensions: ['json'] }],
+  })
+  return typeof res === 'string' ? res : null
+}
+
+export async function saveJsonFileDialog(
+  defaultFileName: string,
+  title = '导出语言包模板'
+): Promise<string | null> {
+  if (!isTauriEnv()) return null
+  const { save } = await import('@tauri-apps/plugin-dialog')
+  const res = await save({
+    defaultPath: defaultFileName,
+    title,
+    filters: [{ name: 'JSON Language Pack', extensions: ['json'] }],
+  })
+  return typeof res === 'string' ? res : null
+}
+
+export async function importLanguagePackFile(filePath: string): Promise<LanguagePackFile> {
+  return tauriInvoke<LanguagePackFile>('import_language_pack_file', { filePath })
+}
+
+export async function saveLanguagePackRaw(
+  rawJson: string,
+  fallbackCode?: string | null
+): Promise<LanguagePackFile> {
+  return tauriInvoke<LanguagePackFile>('save_language_pack_raw', {
+    rawJson,
+    fallbackCode: fallbackCode || null,
+  })
+}
+
+export async function deleteLanguagePack(code: string): Promise<void> {
+  if (!isTauriEnv()) return
+  return tauriInvoke<void>('delete_language_pack', { code })
+}
+
+export async function exportTextFile(filePath: string, content: string): Promise<void> {
+  return tauriInvoke<void>('export_text_file', { filePath, content })
 }
 
 export async function windowMinimize(): Promise<void> {

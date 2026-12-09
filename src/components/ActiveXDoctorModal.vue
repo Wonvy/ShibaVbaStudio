@@ -2,22 +2,19 @@
   <div class="modal-backdrop" @click.self="emit('close')">
     <div class="modal-card">
       <div class="modal-header">
-        <span>ActiveX 跨平台重绘迁移向导（消灭 Mac 缺少 ActiveX 报错）</span>
+        <span>{{ t('activex.title') }}</span>
         <button class="tb-btn icon-only" @click="emit('close')">×</button>
       </div>
 
       <div class="modal-body">
         <div v-if="findings.length === 0" class="empty-ok">
           <div class="ok-icon">✓</div>
-          <div class="ok-title">太棒了！当前工程未检测到任何 Windows 专用 ActiveX 控件</div>
-          <div class="ok-sub">全部窗体均由纯 MSForms 原生控件与 Shiba 跨平台自绘控件构成，Windows 与 macOS Office 均可直接运行。</div>
+          <div class="ok-title">{{ t('activex.empty') }}</div>
         </div>
 
         <template v-else>
           <p class="intro-txt">
-            检测到 <strong>{{ findings.length }}</strong> 个仅限 Windows 的 ActiveX 控件（如 <code>MSComctlLib.Slider</code> / <code>ListView</code>）。
-            点击下方按钮后，编译器将自动在 <code>*.form.json</code> 中将其重绘替换为纯 MSForms 跨平台自绘控件（保留原名称、坐标、Min/Max/Value 初始值），
-            并在编译为 <code>.pptm/.ppam</code> 时自动按需打包 <code>cls_ShibaSlider</code> / <code>cls_ShibaListView</code> 与清理 <code>MSComctlLib</code> 引用——原有事件代码无需重写！
+            {{ t('activex.summary', { count: findings.length }) }}
           </p>
 
           <table class="ax-table">
@@ -47,14 +44,14 @@
       </div>
 
       <div class="modal-footer">
-        <button class="tb-btn" @click="emit('close')">关闭</button>
+        <button class="tb-btn" @click="emit('close')">{{ t('activex.close') }}</button>
         <button
           v-if="findings.length > 0"
           class="tb-btn primary"
           :disabled="migrating"
           @click="emit('migrate-all')"
         >
-          {{ migrating ? '正在重绘迁移...' : `一键重绘全部 ${findings.length} 个 ActiveX 控件` }}
+          {{ migrating ? t('activex.migrating') : t('activex.migrateAll') }}
         </button>
       </div>
     </div>
@@ -63,6 +60,8 @@
 
 <script setup lang="ts">
 import type { ActiveXFinding } from '../types/ide'
+import { useI18n } from '../i18n'
+const { t } = useI18n()
 
 defineProps<{
   findings: ActiveXFinding[]

@@ -1,7 +1,7 @@
 <template>
   <aside class="ai-panel">
     <div class="ai-head">
-      <span><Wand2 :size="13" /> AI 跨平台 VBA / 窗体助手</span>
+      <span><Wand2 :size="13" /> {{ t('ai.title') }}</span>
       <div style="display: flex; gap: 4px">
         <button class="tb-btn icon-only" title="配置 API Key" @click="showConfig = !showConfig">
           <Settings :size="12" />
@@ -25,10 +25,10 @@
         <div class="ai-role">{{ m.role === 'user' ? '你' : 'Shiba AI' }}</div>
         <pre class="ai-content">{{ m.content }}</pre>
         <div v-if="m.codeBlock" class="ai-apply-row">
-          <button class="tb-btn primary" @click="emit('apply-code', m.codeBlock)">应用代码到编辑器</button>
+          <button class="tb-btn primary" @click="emit('apply-code', m.codeBlock)">{{ t('ai.applyCode') }}</button>
         </div>
         <div v-if="m.formLayout" class="ai-apply-row">
-          <button class="tb-btn success" @click="emit('apply-form', m.formLayout)">一键应用 AI 窗体布局</button>
+          <button class="tb-btn success" @click="emit('apply-form', m.formLayout)">{{ t('ai.applyForm') }}</button>
         </div>
       </div>
       <div v-if="messages.length === 0" class="ai-empty">
@@ -43,12 +43,12 @@
       <textarea
         v-model="prompt"
         rows="3"
-        placeholder="输入需求（Ctrl/Cmd + Enter 发送）..."
+        :placeholder="t('ai.placeholder')"
         @keydown.ctrl.enter.prevent="send"
         @keydown.meta.enter.prevent="send"
       ></textarea>
       <button class="tb-btn primary" :disabled="loading || !prompt.trim()" @click="send">
-        {{ loading ? '生成中...' : '发送' }}
+        {{ loading ? '...' : t('ai.send') }}
       </button>
     </div>
   </aside>
@@ -58,6 +58,8 @@
 import { ref } from 'vue'
 import { Settings, Wand2 } from 'lucide-vue-next'
 import type { UserFormLayout } from '../types/ide'
+import { useI18n } from '../i18n'
+const { t } = useI18n()
 
 const props = defineProps<{
   activeName: string

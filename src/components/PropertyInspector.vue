@@ -3,10 +3,10 @@
     <!-- 顶部极简页签：属性 / 图层，各享 100% 完整高度 -->
     <div class="insp-tabs">
       <button type="button" class="insp-tab" :class="{ active: activeTab === 'props' }" @click="activeTab = 'props'">
-        <span>属性</span>
+        <span>{{ t('inspector.tabProps') }}</span>
       </button>
       <button type="button" class="insp-tab" :class="{ active: activeTab === 'layers' }" @click="activeTab = 'layers'">
-        <span>图层</span>
+        <span>{{ t('inspector.tabLayers') }}</span>
         <span class="badge-count">{{ flatList.length }}</span>
       </button>
     </div>
@@ -55,7 +55,7 @@
       <div class="props-scroll">
         <!-- 选中 ActiveX 时的快捷重绘卡片 -->
         <div v-if="selectedControl?.type === 'ActiveX'" class="ax-migrate-card">
-          <div class="ax-card-title">⚠ 检测到仅 Windows ActiveX 控件</div>
+          <div class="ax-card-title">⚠ {{ t('inspector.activexTitle') }}</div>
           <div class="ax-card-meta">{{ selectedControl.activexInfo?.progId }}</div>
           <div class="ax-card-meta">{{ selectedControl.activexInfo?.clsid }}</div>
           <button
@@ -65,21 +65,21 @@
             style="width: 100%; justify-content: center; margin-top: 6px"
             @click="emit('migrate-single', selectedControl)"
           >
-            一键重绘为 {{ selectedControl.activexInfo.suggestedWidget }}
+            {{ t('inspector.activexMigrate', { widget: selectedControl.activexInfo.suggestedWidget }) }}
           </button>
         </div>
 
         <template v-if="selectedControl">
           <div class="prop-row">
-            <label>名称 (Name)</label>
+            <label>{{ t('inspector.name') }}</label>
             <input :value="selectedControl.name" @change="onProp('name', ($event.target as HTMLInputElement).value)" />
           </div>
           <div class="prop-row">
-            <label>标题 (Caption)</label>
+            <label>{{ t('inspector.caption') }}</label>
             <input :value="selectedControl.caption || ''" @input="onProp('caption', ($event.target as HTMLInputElement).value)" />
           </div>
           <div class="prop-row">
-            <label>值 (Value)</label>
+            <label>{{ t('inspector.value') }}</label>
             <input :value="selectedControl.value || ''" @input="onProp('value', ($event.target as HTMLInputElement).value)" />
           </div>
 
@@ -156,20 +156,20 @@
             </div>
           </template>
 
-          <div class="prop-group-title">外观与交互</div>
+          <div class="prop-group-title">{{ t('inspector.sectionAppearance') }}</div>
           <div class="prop-row-2">
             <div class="prop-mini">
-              <label>背景色</label>
+              <label>{{ t('inspector.backColor') }}</label>
               <input type="color" :value="selectedControl.backColor || '#F4F4F6'" @input="onProp('backColor', ($event.target as HTMLInputElement).value)" />
             </div>
             <div class="prop-mini">
-              <label>文字色</label>
+              <label>{{ t('inspector.foreColor') }}</label>
               <input type="color" :value="selectedControl.foreColor || '#27272A'" @input="onProp('foreColor', ($event.target as HTMLInputElement).value)" />
             </div>
           </div>
           <div class="prop-row-2">
             <div class="prop-mini">
-              <label>字号(pt)</label>
+              <label>{{ t('inspector.fontSize') }}</label>
               <input type="number" step="0.5" :value="selectedControl.fontSize || layout.fontSize" @input="onNumProp('fontSize', $event)" />
             </div>
             <div class="prop-mini">
@@ -178,16 +178,16 @@
             </div>
           </div>
           <div class="prop-row-chk">
-            <label><input type="checkbox" :checked="selectedControl.visible !== false" @change="onProp('visible', ($event.target as HTMLInputElement).checked)" /> 可见</label>
-            <label><input type="checkbox" :checked="selectedControl.enabled !== false" @change="onProp('enabled', ($event.target as HTMLInputElement).checked)" /> 启用</label>
-            <label><input type="checkbox" :checked="Boolean(selectedControl.fontBold)" @change="onProp('fontBold', ($event.target as HTMLInputElement).checked)" /> 粗体</label>
+            <label><input type="checkbox" :checked="selectedControl.visible !== false" @change="onProp('visible', ($event.target as HTMLInputElement).checked)" /> {{ t('inspector.visible') }}</label>
+            <label><input type="checkbox" :checked="selectedControl.enabled !== false" @change="onProp('enabled', ($event.target as HTMLInputElement).checked)" /> {{ t('inspector.enabled') }}</label>
+            <label><input type="checkbox" :checked="Boolean(selectedControl.fontBold)" @change="onProp('fontBold', ($event.target as HTMLInputElement).checked)" /> {{ t('inspector.bold') }}</label>
           </div>
           <div class="prop-row">
-            <label>Tag</label>
+            <label>{{ t('inspector.tag') }}</label>
             <input :value="selectedControl.tag || ''" @input="onProp('tag', ($event.target as HTMLInputElement).value)" />
           </div>
           <div class="prop-row">
-            <label>悬停提示</label>
+            <label>{{ t('inspector.tooltip') }}</label>
             <input :value="selectedControl.controlTipText || ''" @input="onProp('controlTipText', ($event.target as HTMLInputElement).value)" />
           </div>
         </template>
@@ -195,31 +195,31 @@
         <!-- 窗体自身属性 -->
         <template v-else>
           <div class="prop-row">
-            <label>窗体标题 (Caption)</label>
+            <label>{{ t('inspector.caption') }}</label>
             <input :value="layout.caption" @input="emit('update-form-prop', 'caption', ($event.target as HTMLInputElement).value)" />
           </div>
           <div class="prop-row-2">
             <div class="prop-mini">
-              <label>Width</label>
+              <label>{{ t('inspector.width') }}</label>
               <input type="number" :value="Math.round(layout.width)" @input="emit('update-form-prop', 'width', Number(($event.target as HTMLInputElement).value) || 320)" />
             </div>
             <div class="prop-mini">
-              <label>Height</label>
+              <label>{{ t('inspector.height') }}</label>
               <input type="number" :value="Math.round(layout.height)" @input="emit('update-form-prop', 'height', Number(($event.target as HTMLInputElement).value) || 240)" />
             </div>
           </div>
           <div class="prop-row-2">
             <div class="prop-mini">
-              <label>底色</label>
+              <label>{{ t('inspector.backColor') }}</label>
               <input type="color" :value="layout.backColor || '#F4F4F6'" @input="emit('update-form-prop', 'backColor', ($event.target as HTMLInputElement).value)" />
             </div>
             <div class="prop-mini">
-              <label>字号(pt)</label>
+              <label>{{ t('inspector.fontSize') }}</label>
               <input type="number" step="0.5" :value="layout.fontSize || 9" @input="emit('update-form-prop', 'fontSize', Number(($event.target as HTMLInputElement).value) || 9)" />
             </div>
           </div>
           <div class="prop-row">
-            <label>默认字体</label>
+            <label>{{ t('inspector.font') }}</label>
             <input :value="layout.fontName" @input="emit('update-form-prop', 'fontName', ($event.target as HTMLInputElement).value)" />
           </div>
         </template>
@@ -245,6 +245,8 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useI18n } from '../i18n'
+const { t } = useI18n()
 import type { FormControl, UserFormLayout } from '../types/ide'
 import { findEventLineInCode, flattenControls, getControlTypeLabel } from '../utils/designerHelpers'
 

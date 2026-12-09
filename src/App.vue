@@ -22,7 +22,7 @@
           type="button"
           class="title-proj-btn"
           :class="{ open: projectMenuOpen }"
-          title="工程操作（打开 / 新建 / 解包 / VBE 同步）"
+          :title="t('menu.projectTooltip')"
           @click="projectMenuOpen = !projectMenuOpen"
         >
           <span>{{ workspace.manifest.name }}</span>
@@ -32,29 +32,38 @@
         <div v-if="projectMenuOpen" class="title-menu-pop">
           <button type="button" class="title-menu-item" @click="runMenuAction(handleOpenWorkspace)">
             <FolderOpen :size="13" />
-            <span>打开模块化工程目录…</span>
+            <span>{{ t('menu.openWorkspace') }}</span>
           </button>
           <button type="button" class="title-menu-item" @click="runMenuAction(openInitModal)">
             <FolderPlus :size="13" />
-            <span>新建官方示例工程…</span>
+            <span>{{ t('menu.initWorkspace') }}</span>
           </button>
           <div class="title-menu-sep"></div>
           <button type="button" class="title-menu-item" @click="runMenuAction(openUnpackModal)">
             <PackageOpen :size="13" />
-            <span>从 .pptm / .ppam 解包…</span>
+            <span>{{ t('menu.unpackPackage') }}</span>
           </button>
           <button type="button" class="title-menu-item" @click="runMenuAction(handleSyncFromPackage)">
             <RefreshCw :size="13" />
-            <span>VBE 源码反向回写同步…</span>
+            <span>{{ t('menu.syncFromPackage') }}</span>
           </button>
           <div class="title-menu-sep"></div>
           <button type="button" class="title-menu-item" @click="runMenuAction(openModernizeModal)">
             <Sparkles :size="13" />
-            <span>旧窗体一键现代化改版…</span>
+            <span>{{ t('menu.modernizeForms') }}</span>
           </button>
           <button type="button" class="title-menu-item" @click="runMenuAction(() => (showActiveXModal = true))">
             <ShieldAlert :size="13" />
-            <span>ActiveX 跨平台体检 ({{ workspace.activexFindings.length }})</span>
+            <span>{{ t('menu.activexDoctor', { count: workspace.activexFindings.length }) }}</span>
+          </button>
+          <div class="title-menu-sep"></div>
+          <button type="button" class="title-menu-item" @click="runMenuAction(() => openSettingsModal('appearance'))">
+            <Settings :size="13" />
+            <span>{{ t('menu.settings') }}</span>
+          </button>
+          <button type="button" class="title-menu-item" @click="runMenuAction(() => handleCheckForUpdates(true))">
+            <Download :size="13" />
+            <span>{{ t('menu.checkUpdates') }}</span>
           </button>
         </div>
       </div>
@@ -71,24 +80,33 @@
       <div class="topbar-right">
         <div class="topbar-actions">
           <button
+            v-if="updateInfo?.hasUpdate"
+            class="tb-btn update-pill-btn"
+            @click="updateDialogOpen = true"
+          >
+            <Download :size="12" />
+            <span>{{ t('topbar.updateBadge', { version: updateInfo.latestVersion }) }}</span>
+          </button>
+
+          <button
             class="tb-btn"
             :class="{ active: isDirty }"
             :disabled="!isDirty || isSaving"
             @click="handleSave"
-            title="保存当前文件 (Ctrl/Cmd+S)"
+            :title="t('topbar.saveTooltip')"
           >
             <Save :size="13" />
-            <span>{{ isSaving ? '保存中' : '保存' }}</span>
+            <span>{{ isSaving ? t('topbar.saving') : t('topbar.save') }}</span>
           </button>
 
           <button
             class="tb-btn primary"
             :disabled="isBuilding"
             @click="handleBuild"
-            title="离线编译为 .pptm / .ppam (F7)"
+            :title="t('topbar.buildTooltip')"
           >
             <Hammer :size="13" />
-            <span>{{ isBuilding ? '编译中' : '编译' }}</span>
+            <span>{{ isBuilding ? t('topbar.building') : t('topbar.build') }}</span>
           </button>
 
           <button
@@ -96,17 +114,17 @@
             class="tb-btn run-sel-btn"
             :disabled="isRunning"
             @click="handleRunSelection"
-            title="运行选中的 VBA 代码片段 (Shift+F5)"
+            :title="t('topbar.runSelectionTooltip')"
           >
             <Play :size="12" />
-            <span>运行选中</span>
+            <span>{{ t('topbar.runSelection') }}</span>
           </button>
 
           <button
             class="tb-btn success"
             :disabled="isRunning"
             @click="() => handleRunActive()"
-            title="在真实 Office 中运行当前宏或预览窗体 (F5)"
+            :title="t('topbar.runTooltip')"
           >
             <Play :size="12" />
             <span>{{ runActiveLabel }}</span>
@@ -115,7 +133,7 @@
           <button
             class="tb-btn icon-only"
             :class="{ active: !consoleCollapsed }"
-            title="切换底部输出面板"
+            :title="t('topbar.toggleConsole')"
             @click="consoleCollapsed = !consoleCollapsed"
           >
             <PanelBottom :size="14" />
@@ -123,19 +141,19 @@
         </div>
 
         <div class="win-controls" aria-label="Window Controls">
-          <button type="button" class="win-ctrl-btn" title="最小化" @click="handleMinimize">
+          <button type="button" class="win-ctrl-btn" :title="t('window.minimize')" @click="handleMinimize">
             <Minus :size="14" :stroke-width="1.6" />
           </button>
           <button
             type="button"
             class="win-ctrl-btn"
-            :title="isMaximized ? '向下还原' : '最大化'"
+            :title="isMaximized ? t('window.restore') : t('window.maximize')"
             @click="handleToggleMaximize"
           >
             <Copy v-if="isMaximized" :size="12" :stroke-width="1.6" />
             <Square v-else :size="12" :stroke-width="1.6" />
           </button>
-          <button type="button" class="win-ctrl-btn close" title="关闭" @click="handleCloseWindow">
+          <button type="button" class="win-ctrl-btn close" :title="t('window.close')" @click="handleCloseWindow">
             <X :size="15" :stroke-width="1.6" />
           </button>
         </div>
@@ -149,7 +167,7 @@
           <button
             class="vsc-act-btn"
             :class="{ active: showSidebar }"
-            title="资源管理器"
+            :title="t('activity.explorer')"
             @click="showSidebar = !showSidebar"
           >
             <Files :size="18" :stroke-width="1.5" />
@@ -157,7 +175,7 @@
           <button
             class="vsc-act-btn"
             :class="{ active: !outlineCollapsed && (!isFormActive || formViewMode !== 'design') }"
-            title="右侧代码大纲（位于代码缩略图左侧）"
+            :title="t('activity.outline')"
             @click="toggleOutlineFromBar"
           >
             <ListTree :size="18" :stroke-width="1.5" />
@@ -165,7 +183,7 @@
           <button
             class="vsc-act-btn"
             :class="{ active: isFormActive && formViewMode !== 'code' }"
-            title="可视化窗体设计器"
+            :title="t('activity.designer')"
             @click="focusFormDesigner"
           >
             <LayoutGrid :size="18" :stroke-width="1.5" />
@@ -173,7 +191,7 @@
           <button
             class="vsc-act-btn"
             :class="{ active: showActiveXModal }"
-            title="ActiveX 跨平台体检"
+            :title="t('activity.activex')"
             @click="showActiveXModal = true"
           >
             <ShieldAlert :size="18" :stroke-width="1.5" />
@@ -184,7 +202,7 @@
           <button
             class="vsc-act-btn"
             :class="{ active: showAi }"
-            title="AI 跨平台助手"
+            :title="t('activity.ai')"
             @click="showAi = !showAi"
           >
             <Wand2 :size="18" :stroke-width="1.5" />
@@ -194,11 +212,27 @@
         <div class="vsc-act-bottom">
           <button
             class="vsc-act-btn"
-            :title="theme === 'dark' ? '切换浅色主题' : '切换深色主题'"
+            :title="t('settings.tabLanguage')"
+            @click="openSettingsModal('language')"
+          >
+            <Languages :size="17" :stroke-width="1.5" />
+          </button>
+          <button
+            class="vsc-act-btn"
+            :title="t('activity.themeToggle', { mode: themePreferenceLabel })"
             @click="toggleTheme"
           >
-            <Sun v-if="theme === 'dark'" :size="17" :stroke-width="1.5" />
+            <Monitor v-if="themePreference === 'system'" :size="17" :stroke-width="1.5" />
+            <Sun v-else-if="theme === 'dark'" :size="17" :stroke-width="1.5" />
             <Moon v-else :size="17" :stroke-width="1.5" />
+          </button>
+          <button
+            class="vsc-act-btn"
+            :class="{ active: settingsModal.open }"
+            :title="t('activity.settings')"
+            @click="openSettingsModal('appearance')"
+          >
+            <Settings :size="17" :stroke-width="1.5" />
           </button>
         </div>
       </nav>
@@ -251,9 +285,9 @@
             </select>
 
             <div v-if="activeComponent?.kind === 'form'" class="seg-group">
-              <button class="seg-btn" :class="{ active: formViewMode === 'design' }" @click="formViewMode = 'design'">设计</button>
-              <button class="seg-btn" :class="{ active: formViewMode === 'split' }" @click="formViewMode = 'split'">分屏</button>
-              <button class="seg-btn" :class="{ active: formViewMode === 'code' }" @click="formViewMode = 'code'">代码</button>
+              <button class="seg-btn" :class="{ active: formViewMode === 'design' }" @click="formViewMode = 'design'">{{ t('editor.viewDesign') }}</button>
+              <button class="seg-btn" :class="{ active: formViewMode === 'split' }" @click="formViewMode = 'split'">{{ t('editor.viewSplit') }}</button>
+              <button class="seg-btn" :class="{ active: formViewMode === 'code' }" @click="formViewMode = 'code'">{{ t('editor.viewCode') }}</button>
             </div>
           </div>
         </div>
@@ -395,15 +429,15 @@
           class="status-item"
           :class="workspace.activexFindings.length > 0 ? 'warn' : 'ok'"
           style="cursor: pointer"
-          title="查看 ActiveX 跨平台体检"
+          :title="t('activity.activex')"
           @click="showActiveXModal = true"
         >
-          {{ workspace.activexFindings.length > 0 ? `ActiveX ${workspace.activexFindings.length}` : '✓ 0 ActiveX' }}
+          {{ workspace.activexFindings.length > 0 ? t('status.activexCount', { count: workspace.activexFindings.length }) : t('status.activexOk') }}
         </span>
         <span
           class="status-item"
           style="cursor: pointer"
-          title="点击切换编译后窗体在 PowerPoint 中的主题模式（跟随 PPT 自动亮暗 / 固定浅色 / 固定深色）"
+          :title="t('status.pptThemeTooltip')"
           @click="cycleRuntimeTheme"
         >
           {{ runtimeThemeLabel }}
@@ -412,20 +446,76 @@
           class="status-item"
           :class="{ warn: workspace.diagnostics.length > 0 }"
           style="cursor: pointer"
-          title="查看 Mac 兼容性诊断"
+          :title="t('status.diagnosticsTooltip')"
           @click="consoleCollapsed = false"
         >
-          诊断 {{ workspace.diagnostics.length }}
+          {{ t('status.diagnostics', { count: workspace.diagnostics.length }) }}
         </span>
       </div>
       <div class="status-group">
         <span v-if="!isFormActive || formViewMode !== 'design'" class="status-item">
           Ln {{ cursorPos.line }}, Col {{ cursorPos.col }}
         </span>
+        <span
+          class="status-item"
+          style="cursor: pointer"
+          :title="t('settings.tabLanguage')"
+          @click="openSettingsModal('language')"
+        >
+          {{ activeLocaleLabel }}
+        </span>
+        <span
+          class="status-item"
+          :class="{ ok: updateInfo?.hasUpdate }"
+          style="cursor: pointer"
+          :title="t('status.versionTooltip')"
+          @click="updateInfo?.hasUpdate ? (updateDialogOpen = true) : handleCheckForUpdates(true)"
+        >
+          v{{ appVersion }}
+        </span>
         <span class="status-item">{{ editorLanguage.toUpperCase() }}</span>
         <span class="status-item">UTF-8</span>
       </div>
     </footer>
+
+    <!-- 软件自动更新说明弹窗（含版本日志、进度条与跳过此版本） -->
+    <UpdateDialog
+      v-if="updateDialogOpen && updateInfo"
+      :info="updateInfo"
+      :downloading="updateDownloading"
+      :download-done="updateDownloadDone"
+      :progress="updateProgress"
+      :error-msg="updateError"
+      @later="updateDialogOpen = false"
+      @skip="handleSkipUpdateVersion"
+      @install="handleInstallUpdate"
+      @open-release="handleOpenExternalUrl"
+    />
+
+    <!-- 偏好设置弹窗（亮/暗/系统主题、语言与语言包导入导出、自动更新） -->
+    <SettingsModal
+      v-if="settingsModal.open"
+      :initial-tab="settingsModal.tab"
+      :theme-preference="themePreference"
+      :ppt-runtime-theme="pptRuntimeTheme"
+      :app-version="appVersion"
+      :auto-check-updates="autoCheckUpdates"
+      :update-feed-url="updateFeedUrl"
+      :skipped-version="skippedVersion"
+      :checking-update="checkingUpdate"
+      @close="settingsModal.open = false"
+      @update:theme-preference="setThemePreference"
+      @update:ppt-runtime-theme="setPptRuntimeTheme"
+      @update:auto-check-updates="setAutoCheckUpdates"
+      @update:update-feed-url="setUpdateFeedUrl"
+      @export-lang-template="handleExportLangTemplate"
+      @import-lang-pack-native="handleImportLangPackNative"
+      @import-lang-pack-raw="handleImportLangPackRaw"
+      @delete-lang-pack="handleDeleteLangPack"
+      @check-updates="() => handleCheckForUpdates(true)"
+      @clear-skipped-version="clearSkippedVersion"
+      @preview-update-dialog="handlePreviewUpdateDialog"
+    />
 
     <!-- ActiveX 一键重绘向导弹窗 -->
     <ActiveXDoctorModal
@@ -440,46 +530,46 @@
     <div v-if="modernizeModal.open" class="modal-backdrop" @click.self="modernizeModal.open = false">
       <div class="modal-card" style="width: 500px">
         <div class="modal-header">
-          <span>✦ 旧窗体一键现代化改版</span>
+          <span>{{ t('modernize.title') }}</span>
           <button class="tb-btn icon-only" @click="modernizeModal.open = false">×</button>
         </div>
         <div class="modal-body">
           <div class="form-field">
-            <label>改版范围</label>
+            <label>{{ t('modernize.scopeLabel') }}</label>
             <select v-model="modernizeModal.scope">
-              <option value="all">全部窗体（共 {{ formCount }} 个）</option>
-              <option v-if="isFormActive" value="current">仅当前窗体（{{ activeComponent?.name }}）</option>
+              <option value="all">{{ t('modernize.scopeAll', { count: formCount }) }}</option>
+              <option v-if="isFormActive" value="current">{{ t('modernize.scopeCurrent', { name: activeComponent?.name || '' }) }}</option>
             </select>
           </div>
           <div class="form-field">
-            <label>PowerPoint 运行时主题模式</label>
+            <label>{{ t('modernize.themeLabel') }}</label>
             <select v-model="modernizeModal.theme">
-              <option value="auto">跟随 PowerPoint 当前亮暗主题自动切换（推荐）</option>
-              <option value="light">固定浅色现代主题 (Light)</option>
-              <option value="dark">固定深色现代主题 (Dark)</option>
+              <option value="auto">{{ t('modernize.themeAuto') }}</option>
+              <option value="light">{{ t('modernize.themeLight') }}</option>
+              <option value="dark">{{ t('modernize.themeDark') }}</option>
             </select>
           </div>
           <label class="chk-line">
             <input v-model="modernizeModal.migrateActivex" type="checkbox" />
-            <span>自动将 Windows ActiveX（Slider / ListView / ProgressBar）重绘为纯 MSForms 跨平台自绘控件</span>
+            <span>{{ t('modernize.optActivex') }}</span>
           </label>
           <label class="chk-line">
             <input v-model="modernizeModal.convertButtons" type="checkbox" />
-            <span>将传统 3D 按钮 (CommandButton) 升级为语义扁平按钮（保留原控件名与 Click 事件）</span>
+            <span>{{ t('modernize.optButtons') }}</span>
           </label>
           <label class="chk-line">
             <input v-model="modernizeModal.restyleSurfaces" type="checkbox" />
-            <span>清除 3D 凹凸边框与旧灰/Win 蓝底色，升级为现代卡片、细线输入框与透明选项</span>
+            <span>{{ t('modernize.optSurfaces') }}</span>
           </label>
           <label class="chk-line">
             <input v-model="modernizeModal.upgradeTypography" type="checkbox" />
-            <span>统一升级宋体 / MS Sans Serif 等旧字体为 Microsoft YaHei UI（Mac 自动映射苹方）</span>
+            <span>{{ t('modernize.optFonts') }}</span>
           </label>
         </div>
         <div class="modal-footer">
-          <button class="tb-btn" @click="modernizeModal.open = false">取消</button>
+          <button class="tb-btn" @click="modernizeModal.open = false">{{ t('modal.cancel') }}</button>
           <button class="tb-btn primary" :disabled="modernizeModal.busy" @click="confirmModernizeForms">
-            {{ modernizeModal.busy ? '改版中...' : '开始一键现代化改版' }}
+            {{ modernizeModal.busy ? t('modernize.busy') : t('modernize.confirm') }}
           </button>
         </div>
       </div>
@@ -489,22 +579,22 @@
     <div v-if="createModal.open" class="modal-backdrop" @click.self="createModal.open = false">
       <div class="modal-card" style="width: 420px">
         <div class="modal-header">
-          <span>新建{{ createModal.kind === 'form' ? '跨平台窗体 (UserForm)' : createModal.kind === 'class' ? '类模块 (.cls)' : '标准模块 (.bas)' }}</span>
+          <span>{{ createModal.kind === 'form' ? t('modal.createTitleForm') : createModal.kind === 'class' ? t('modal.createTitleClass') : t('modal.createTitleModule') }}</span>
           <button class="tb-btn icon-only" @click="createModal.open = false">×</button>
         </div>
         <div class="modal-body">
           <div class="form-field">
-            <label>组件名称（VBA 标识符）</label>
-            <input v-model="createModal.name" placeholder="如 frm_Opacity / mod_Align" @keydown.enter="confirmCreateComponent" />
+            <label>{{ t('modal.compNameLabel') }}</label>
+            <input v-model="createModal.name" :placeholder="t('modal.compNamePlaceholder')" @keydown.enter="confirmCreateComponent" />
           </div>
           <div v-if="createModal.kind !== 'form'" class="form-field">
-            <label>模块化子目录（可选，用于 Git 分类管理）</label>
-            <input v-model="createModal.subfolder" placeholder="如 align / shape / ribbon" />
+            <label>{{ t('modal.subfolderLabel') }}</label>
+            <input v-model="createModal.subfolder" :placeholder="t('modal.subfolderPlaceholder')" />
           </div>
         </div>
         <div class="modal-footer">
-          <button class="tb-btn" @click="createModal.open = false">取消</button>
-          <button class="tb-btn primary" @click="confirmCreateComponent">创建</button>
+          <button class="tb-btn" @click="createModal.open = false">{{ t('modal.cancel') }}</button>
+          <button class="tb-btn primary" @click="confirmCreateComponent">{{ t('modal.createBtn') }}</button>
         </div>
       </div>
     </div>
@@ -513,37 +603,37 @@
     <div v-if="unpackModal.open" class="modal-backdrop" @click.self="unpackModal.open = false">
       <div class="modal-card" style="width: 520px">
         <div class="modal-header">
-          <span>从 .pptm / .ppam 一键解包为模块化 Git 工程</span>
+          <span>{{ t('modal.unpackTitle') }}</span>
           <button class="tb-btn icon-only" @click="unpackModal.open = false">×</button>
         </div>
         <div class="modal-body">
           <div class="form-field">
-            <label>源 Office 宏文件 (.pptm / .ppam / .xlsm)</label>
+            <label>{{ t('modal.unpackSrcLabel') }}</label>
             <div style="display: flex; gap: 6px">
-              <input v-model="unpackModal.packagePath" placeholder="选择 .pptm 或 .ppam 文件..." style="flex: 1" />
-              <button class="tb-btn" @click="browseUnpackPackage">浏览</button>
+              <input v-model="unpackModal.packagePath" :placeholder="t('modal.unpackSrcPlaceholder')" style="flex: 1" />
+              <button class="tb-btn" @click="browseUnpackPackage">{{ t('modal.browse') }}</button>
             </div>
           </div>
           <div class="form-field">
-            <label>输出 Git 模块化工程目录</label>
+            <label>{{ t('modal.unpackOutLabel') }}</label>
             <div style="display: flex; gap: 6px">
-              <input v-model="unpackModal.outputDir" placeholder="选择空目录或新建目录路径..." style="flex: 1" />
-              <button class="tb-btn" @click="browseUnpackOutDir">浏览</button>
+              <input v-model="unpackModal.outputDir" :placeholder="t('modal.unpackOutPlaceholder')" style="flex: 1" />
+              <button class="tb-btn" @click="browseUnpackOutDir">{{ t('modal.browse') }}</button>
             </div>
           </div>
           <label class="chk-line">
             <input v-model="unpackModal.autoMigrateActivex" type="checkbox" />
-            <span>解包时自动将所有 Windows ActiveX（Slider / ListView / ProgressBar）重绘为纯 MSForms 跨平台控件</span>
+            <span>{{ t('modal.unpackOptActivex') }}</span>
           </label>
           <label class="chk-line">
             <input v-model="unpackModal.extractImages" type="checkbox" />
-            <span>同时提取内置 customUI/images/*.png 到 ribbon/images/</span>
+            <span>{{ t('modal.unpackOptImages') }}</span>
           </label>
         </div>
         <div class="modal-footer">
-          <button class="tb-btn" @click="unpackModal.open = false">取消</button>
+          <button class="tb-btn" @click="unpackModal.open = false">{{ t('modal.cancel') }}</button>
           <button class="tb-btn primary" :disabled="unpackModal.busy" @click="confirmUnpack">
-            {{ unpackModal.busy ? '解包中...' : '开始解包并打开工程' }}
+            {{ unpackModal.busy ? t('modal.unpackBusy') : t('modal.unpackBtn') }}
           </button>
         </div>
       </div>
@@ -553,16 +643,16 @@
     <div v-if="initModal.open" class="modal-backdrop" @click.self="initModal.open = false">
       <div class="modal-card" style="width: 460px">
         <div class="modal-header">
-          <span>初始化全新模块化 VBA Git 工程</span>
+          <span>{{ t('modal.initTitle') }}</span>
           <button class="tb-btn icon-only" @click="initModal.open = false">×</button>
         </div>
         <div class="modal-body">
           <div class="form-field">
-            <label>工程名称</label>
+            <label>{{ t('modal.initNameLabel') }}</label>
             <input v-model="initModal.name" placeholder="MyShibaPlugin" />
           </div>
           <div class="form-field">
-            <label>目标宿主应用</label>
+            <label>{{ t('modal.initHostLabel') }}</label>
             <select v-model="initModal.host">
               <option value="powerpoint">PowerPoint (.pptm / .ppam)</option>
               <option value="excel">Excel (.xlsm / .xlam)</option>
@@ -570,16 +660,16 @@
             </select>
           </div>
           <div class="form-field">
-            <label>工程目录</label>
+            <label>{{ t('modal.initDirLabel') }}</label>
             <div style="display: flex; gap: 6px">
-              <input v-model="initModal.dir" placeholder="选择目录..." style="flex: 1" />
-              <button class="tb-btn" @click="browseInitDir">浏览</button>
+              <input v-model="initModal.dir" :placeholder="t('modal.initDirPlaceholder')" style="flex: 1" />
+              <button class="tb-btn" @click="browseInitDir">{{ t('modal.browse') }}</button>
             </div>
           </div>
         </div>
         <div class="modal-footer">
-          <button class="tb-btn" @click="initModal.open = false">取消</button>
-          <button class="tb-btn primary" @click="confirmInitWorkspace">创建并打开</button>
+          <button class="tb-btn" @click="initModal.open = false">{{ t('modal.cancel') }}</button>
+          <button class="tb-btn primary" @click="confirmInitWorkspace">{{ t('modal.initBtn') }}</button>
         </div>
       </div>
     </div>
@@ -594,19 +684,23 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
   ChevronDown,
   Copy,
+  Download,
   Files,
   FolderOpen,
   FolderPlus,
   Hammer,
+  Languages,
   LayoutGrid,
   ListTree,
   Minus,
+  Monitor,
   Moon,
   PackageOpen,
   PanelBottom,
   Play,
   RefreshCw,
   Save,
+  Settings,
   ShieldAlert,
   Sparkles,
   Square,
@@ -618,9 +712,12 @@ import type {
   BuildReport,
   ComponentKind,
   DiagnosticItem,
+  DownloadProgressEvent,
   HostApp,
   ModernizeReport,
   PlatformInfo,
+  ThemePreference,
+  UpdateCheckResult,
   UserFormLayout,
   VbaComponent,
   WorkspaceState,
@@ -635,9 +732,78 @@ import FormDesigner from './components/FormDesigner.vue'
 import ActiveXDoctorModal from './components/ActiveXDoctorModal.vue'
 import BuildOutputPanel, { type LogEntry } from './components/BuildOutputPanel.vue'
 import AiCopilotPanel from './components/AiCopilotPanel.vue'
+import UpdateDialog from './components/UpdateDialog.vue'
+import SettingsModal from './components/SettingsModal.vue'
 import { findSymbolAtLine, parseVbaOutline, type VbaOutlineSymbol } from './utils/vbaOutline'
+import {
+  buildLanguagePackTemplate,
+  computePackCoverage,
+  hydrateCustomPacks,
+  parseLanguagePackClient,
+  removeCustomPackLocal,
+  upsertCustomPack,
+  useI18n,
+} from './i18n'
 
-const theme = ref<'dark' | 'light'>((localStorage.getItem('shiba_theme') as 'dark' | 'light') || 'dark')
+const { t, locale, availableLocales, setLocale } = useI18n()
+
+const systemPrefersDark = ref<boolean>(
+  typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia('(prefers-color-scheme: dark)').matches
+    : true
+)
+const savedThemePref = localStorage.getItem('shiba_theme_pref') || localStorage.getItem('shiba_theme')
+const themePreference = ref<ThemePreference>(
+  savedThemePref === 'light' || savedThemePref === 'dark' || savedThemePref === 'system'
+    ? savedThemePref
+    : 'dark'
+)
+const theme = computed<'dark' | 'light'>(() =>
+  themePreference.value === 'system'
+    ? systemPrefersDark.value
+      ? 'dark'
+      : 'light'
+    : themePreference.value
+)
+const themePreferenceLabel = computed(() => {
+  if (themePreference.value === 'system') return t('settings.themeSystem')
+  return themePreference.value === 'light' ? t('settings.themeLight') : t('settings.themeDark')
+})
+
+watch(
+  theme,
+  (val) => {
+    document.documentElement.setAttribute('data-theme', val)
+  },
+  { immediate: true }
+)
+
+const appVersion = ref('0.1.0')
+const autoCheckUpdates = ref(localStorage.getItem('shiba_auto_update') !== 'false')
+const updateFeedUrl = ref(localStorage.getItem('shiba_update_feed') || '')
+const skippedVersion = ref(localStorage.getItem('shiba_skipped_version') || '')
+const checkingUpdate = ref(false)
+const updateInfo = ref<UpdateCheckResult | null>(null)
+const updateDialogOpen = ref(false)
+const updateDownloading = ref(false)
+const updateDownloadDone = ref(false)
+const updateError = ref('')
+const updateProgress = ref<DownloadProgressEvent>({ downloaded: 0, total: null, percent: 0 })
+
+const settingsModal = reactive<{ open: boolean; tab: 'appearance' | 'language' | 'updates' }>({
+  open: false,
+  tab: 'appearance',
+})
+
+const activeLocaleLabel = computed(() => {
+  const found = availableLocales.value.find((item) => item.code === locale.value)
+  return found ? found.nativeName : locale.value
+})
+
+const pptRuntimeTheme = computed<'auto' | 'light' | 'dark'>(() => {
+  const m = (workspace.value.manifest.shibaRuntime?.theme || 'auto').toLowerCase()
+  return m === 'dark' || m === 'light' ? m : 'auto'
+})
 const workspace = ref<WorkspaceState>(api.createDemoWorkspace())
 const platformInfo = ref<PlatformInfo>({
   os: 'windows',
@@ -860,9 +1026,9 @@ const formCount = computed(() => workspace.value.components.filter((c) => c.kind
 
 const runtimeThemeLabel = computed(() => {
   const m = (workspace.value.manifest.shibaRuntime?.theme || 'auto').toLowerCase()
-  if (m === 'dark') return 'PPT主题: 深色'
-  if (m === 'light') return 'PPT主题: 浅色'
-  return 'PPT主题: 自动跟随'
+  if (m === 'dark') return t('status.pptThemeDark')
+  if (m === 'light') return t('status.pptThemeLight')
+  return t('status.pptThemeAuto')
 })
 
 const activeComponent = computed<VbaComponent | null>(() => {
@@ -942,14 +1108,15 @@ const hasSelectedCode = computed(
 )
 
 const runActiveLabel = computed(() => {
-  if (activeComponent.value?.kind === 'form') return '预览'
+  if (isRunning.value) return t('topbar.running')
+  if (activeComponent.value?.kind === 'form') return t('topbar.runForm')
   if (activeComponent.value?.kind === 'module') {
     const cur = cursorSymbol.value
     const targetSub =
       cur && cur.isDirectlyRunnable ? cur.name : selectedSub.value || runnableMacros.value[0]?.name
-    if (targetSub) return `运行 ${targetSub}`
+    if (targetSub) return `${t('topbar.runMacro')} ${targetSub}`
   }
-  return '运行'
+  return t('topbar.runMacro')
 })
 
 function onEditorCursorChange(pos: { line: number; col: number }) {
@@ -992,10 +1159,224 @@ function showToast(message: string, type: 'info' | 'success' | 'error' = 'info')
   }, 3200)
 }
 
-function toggleTheme() {
-  theme.value = theme.value === 'dark' ? 'light' : 'dark'
-  document.documentElement.setAttribute('data-theme', theme.value)
+function setThemePreference(pref: ThemePreference) {
+  themePreference.value = pref
+  localStorage.setItem('shiba_theme_pref', pref)
   localStorage.setItem('shiba_theme', theme.value)
+  document.documentElement.setAttribute('data-theme', theme.value)
+  showToast(t('toast.themeChanged', { mode: themePreferenceLabel.value }), 'info')
+}
+
+function toggleTheme() {
+  const next: ThemePreference =
+    themePreference.value === 'dark' ? 'light' : themePreference.value === 'light' ? 'system' : 'dark'
+  setThemePreference(next)
+}
+
+function openSettingsModal(tab: 'appearance' | 'language' | 'updates' = 'appearance') {
+  settingsModal.tab = tab
+  settingsModal.open = true
+}
+
+async function setPptRuntimeTheme(next: 'auto' | 'light' | 'dark') {
+  try {
+    await api.setWorkspaceRuntimeTheme(workspace.value.rootDir, next)
+    if (!workspace.value.manifest.shibaRuntime) {
+      workspace.value.manifest.shibaRuntime = {
+        theme: next,
+        flatUI: true,
+        macCompat: true,
+        treeShake: true,
+        convertCommandButtons: false,
+      }
+    } else {
+      workspace.value.manifest.shibaRuntime.theme = next
+    }
+    showToast(runtimeThemeLabel.value, 'success')
+  } catch (err) {
+    showToast(String(err), 'error')
+  }
+}
+
+function setAutoCheckUpdates(enabled: boolean) {
+  autoCheckUpdates.value = enabled
+  localStorage.setItem('shiba_auto_update', String(enabled))
+}
+
+function setUpdateFeedUrl(url: string) {
+  updateFeedUrl.value = url
+  localStorage.setItem('shiba_update_feed', url.trim())
+}
+
+function clearSkippedVersion() {
+  skippedVersion.value = ''
+  localStorage.removeItem('shiba_skipped_version')
+}
+
+async function handleCheckForUpdates(force = false) {
+  if (checkingUpdate.value) return
+  checkingUpdate.value = true
+  updateError.value = ''
+  try {
+    const res = await api.checkForUpdates(
+      updateFeedUrl.value.trim() || null,
+      skippedVersion.value || null,
+      force
+    )
+    appVersion.value = res.currentVersion || appVersion.value
+    updateInfo.value = res
+    if (res.shouldPrompt) {
+      updateDownloading.value = false
+      updateDownloadDone.value = false
+      updateProgress.value = { downloaded: 0, total: res.assetSize || null, percent: 0 }
+      updateDialogOpen.value = true
+    } else if (force) {
+      if (res.noReleasesYet) {
+        showToast(t('toast.noReleasesYet', { ver: res.currentVersion }), 'info')
+      } else if (!res.hasUpdate) {
+        showToast(t('toast.upToDate', { ver: res.currentVersion }), 'success')
+      } else {
+        updateDialogOpen.value = true
+      }
+    }
+  } catch (err) {
+    if (force) {
+      log(String(err), 'warn')
+      showToast(String(err), 'error')
+    }
+  } finally {
+    checkingUpdate.value = false
+  }
+}
+
+function handleSkipUpdateVersion(ver: string) {
+  skippedVersion.value = ver
+  localStorage.setItem('shiba_skipped_version', ver)
+  updateDialogOpen.value = false
+  showToast(t('toast.updateSkipped', { ver }), 'info')
+}
+
+async function handleInstallUpdate(info: UpdateCheckResult) {
+  if (!info.downloadUrl || updateDownloading.value) return
+  updateDownloading.value = true
+  updateDownloadDone.value = false
+  updateError.value = ''
+  updateProgress.value = { downloaded: 0, total: info.assetSize || null, percent: 0 }
+  try {
+    const savedPath = await api.downloadAndInstallUpdate(info.downloadUrl, info.assetName || null)
+    updateDownloadDone.value = true
+    log(`Update package downloaded and launched: ${savedPath}`, 'success')
+  } catch (err) {
+    updateError.value = String(err)
+    showToast(String(err), 'error')
+  } finally {
+    updateDownloading.value = false
+  }
+}
+
+async function handleOpenExternalUrl(url: string) {
+  try {
+    await api.openExternalUrl(url)
+  } catch (err) {
+    showToast(String(err), 'error')
+  }
+}
+
+function handlePreviewUpdateDialog() {
+  settingsModal.open = false
+  updateDownloading.value = false
+  updateDownloadDone.value = false
+  updateError.value = ''
+  updateProgress.value = { downloaded: 0, total: 7960000, percent: 0 }
+  const isZh = locale.value.toLowerCase().startsWith('zh')
+  updateInfo.value = {
+    currentVersion: appVersion.value,
+    latestVersion: '0.2.0',
+    hasUpdate: true,
+    isSkipped: false,
+    shouldPrompt: true,
+    releaseName: 'ShibaVBA Studio v0.2.0',
+    releaseNotes: isZh
+      ? '## 新增特性\n- 支持 **自动检查 GitHub Releases 更新**，弹出更新说明弹窗并允许「跳过此版本」\n- 完整 **简体中文 / English** 双语界面，并支持导出 JSON 模板翻译后导入自定义语言包\n- 全面优化 **亮色 / 暗色 / 跟随系统** 主题切换\n\n## 优化与修复\n- 全量 19 类 VBA 控件支持跟随 PowerPoint 亮暗色自动切换\n- 纯自绘扁平 `ShibaListView` 彻底移除原生 Win95 滚动条'
+      : '## Highlights\n- **Auto-Update via GitHub Releases** with formatted release notes, real-time download progress, and **Skip This Version**\n- Complete **English & Simplified Chinese** localization + **Export / Translate / Import custom JSON language packs**\n- Polished **Dark / Light / Follow System** IDE theme switcher\n\n## Improvements\n- All 19 VBA UserForm controls auto-adapt to PowerPoint Light/Dark themes\n- Pure self-drawn flat `ShibaListView` with zero legacy Win95 scrollbars',
+    publishedAt: new Date().toISOString(),
+    htmlUrl: 'https://github.com/Wonvy/ShibaVbaStudio/releases',
+    downloadUrl: null,
+    assetName: 'ShibaVBA_Studio_0.2.0_x64-setup.exe',
+    assetSize: 7960000,
+    noReleasesYet: false,
+  }
+  updateDialogOpen.value = true
+}
+
+async function handleExportLangTemplate(base: 'zh-CN' | 'en-US') {
+  const fileName = `shibavba-lang-template-${base}.json`
+  const content = buildLanguagePackTemplate(base)
+  try {
+    if (api.isTauriEnv()) {
+      const dst = await api.saveJsonFileDialog(fileName, t('settings.langExportZh'))
+      if (!dst) return
+      await api.exportTextFile(dst, content)
+      showToast(t('toast.langExported', { name: dst }), 'success')
+      log(`Exported language pack template -> ${dst}`, 'success')
+    } else {
+      const blob = new Blob([content], { type: 'application/json;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = fileName
+      a.click()
+      URL.revokeObjectURL(url)
+      showToast(t('toast.langExported', { name: fileName }), 'success')
+    }
+  } catch (err) {
+    showToast(String(err), 'error')
+  }
+}
+
+async function handleImportLangPackNative() {
+  try {
+    const filePath = await api.pickJsonFile(t('settings.langImport'))
+    if (!filePath) return
+    const pack = await api.importLanguagePackFile(filePath)
+    upsertCustomPack(pack)
+    setLocale(pack.meta.code)
+    const cov = computePackCoverage(pack.messages)
+    showToast(
+      t('toast.langImported', { name: pack.meta.nativeName || pack.meta.name, pct: cov.coverage }),
+      'success'
+    )
+    log(`Imported custom language pack [${pack.meta.code}] (${cov.coverage}%)`, 'success')
+  } catch (err) {
+    showToast(String(err), 'error')
+  }
+}
+
+async function handleImportLangPackRaw(rawJson: string, fallbackCode: string) {
+  try {
+    const pack = api.isTauriEnv()
+      ? await api.saveLanguagePackRaw(rawJson, fallbackCode)
+      : parseLanguagePackClient(rawJson, fallbackCode)
+    upsertCustomPack(pack)
+    setLocale(pack.meta.code)
+    const cov = computePackCoverage(pack.messages)
+    showToast(
+      t('toast.langImported', { name: pack.meta.nativeName || pack.meta.name, pct: cov.coverage }),
+      'success'
+    )
+  } catch (err) {
+    showToast(String(err), 'error')
+  }
+}
+
+async function handleDeleteLangPack(code: string, name: string) {
+  try {
+    await api.deleteLanguagePack(code)
+    removeCustomPackLocal(code)
+    showToast(t('toast.langDeleted', { name }), 'info')
+  } catch (err) {
+    showToast(String(err), 'error')
+  }
 }
 
 function selectComponent(comp: VbaComponent) {
@@ -1538,11 +1919,28 @@ function onGlobalKeydown(e: KeyboardEvent) {
 
 onMounted(async () => {
   document.documentElement.setAttribute('data-theme', theme.value)
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    mq.addEventListener('change', (ev) => {
+      systemPrefersDark.value = ev.matches
+    })
+  }
   platformInfo.value = await api.getPlatformInfo()
+  appVersion.value = await api.getAppVersion()
+
   if (api.isTauriEnv()) {
     await api.listenWindowMaximized((m) => {
       isMaximized.value = m
     })
+    await api.listenUpdateDownloadProgress((ev) => {
+      updateProgress.value = ev
+    })
+    try {
+      const diskPacks = await api.listLanguagePacks()
+      if (diskPacks.length > 0) hydrateCustomPacks(diskPacks)
+    } catch {
+      // ignore initial empty dir errors
+    }
     try {
       const officialWs = await api.openOrInitOfficialShowcase()
       workspace.value = officialWs
@@ -1558,6 +1956,13 @@ onMounted(async () => {
   }
   const initial = workspace.value.components.find((c) => c.kind === 'form') || workspace.value.components[0]
   if (initial) selectComponent(initial)
+
+  // Startup background update check (respects skippedVersion unless user manually triggers)
+  if (autoCheckUpdates.value && api.isTauriEnv()) {
+    window.setTimeout(() => {
+      handleCheckForUpdates(false)
+    }, 2500)
+  }
 })
 
 watch(
@@ -1628,6 +2033,15 @@ watch(
 }
 .run-sel-btn:hover:not(:disabled) {
   background: rgba(55, 148, 255, 0.32);
+}
+.update-pill-btn {
+  background: hsl(var(--sh-primary) / 0.16);
+  border-color: hsl(var(--sh-primary) / 0.45);
+  color: var(--accent);
+  font-weight: 600;
+}
+.update-pill-btn:hover {
+  background: hsl(var(--sh-primary) / 0.25);
 }
 .sub-picker {
   height: 24px;

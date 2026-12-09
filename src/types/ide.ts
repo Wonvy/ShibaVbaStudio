@@ -223,3 +223,41 @@ export interface ModernizePreviewResult {
   layout: UserFormLayout
   report: ModernizeReport
 }
+
+export type ThemePreference = 'dark' | 'light' | 'system'
+
+export interface UpdateCheckResult {
+  currentVersion: string
+  latestVersion: string
+  hasUpdate: boolean
+  isSkipped: boolean
+  shouldPrompt: boolean
+  releaseName: string
+  releaseNotes: string
+  publishedAt: string
+  htmlUrl: string
+  downloadUrl?: string | null
+  assetName?: string | null
+  assetSize?: number | null
+  noReleasesYet: boolean
+}
+
+export interface DownloadProgressEvent {
+  downloaded: number
+  total?: number | null
+  percent: number
+}
+
+export interface LanguagePackMeta {
+  code: string
+  name: string
+  nativeName: string
+  author: string
+  version: string
+  baseLocale: string
+}
+
+export interface LanguagePackFile {
+  meta: LanguagePackMeta
+  messages: Record<string, string>
+}

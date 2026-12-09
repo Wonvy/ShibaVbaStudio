@@ -3,35 +3,35 @@
     <!-- 极简设计工具条 (32px) -->
     <div class="designer-bar">
       <div class="bar-left">
-        <button class="tb-btn" :class="{ active: showToolbox }" @click="showToolbox = !showToolbox" title="切换控件箱">
+        <button class="tb-btn" :class="{ active: showToolbox }" @click="showToolbox = !showToolbox" :title="t('designer.toolboxTooltip')">
           <Boxes :size="13" />
-          <span>控件</span>
+          <span>{{ t('designer.toolbox') }}</span>
         </button>
 
-        <div class="seg-group" title="切换 Windows / macOS 窗口与字体模拟">
+        <div class="seg-group" :title="t('designer.platformTooltip')">
           <button class="seg-btn" :class="{ active: platformPreview === 'windows' }" @click="platformPreview = 'windows'">Win</button>
           <button class="seg-btn" :class="{ active: platformPreview === 'macos' }" @click="platformPreview = 'macos'">Mac</button>
         </div>
 
-        <div class="seg-group" title="切换 Shiba 扁平皮肤与原生 MSForms 外观">
-          <button class="seg-btn" :class="{ active: skinMode === 'shiba' }" @click="skinMode = 'shiba'">扁平</button>
-          <button class="seg-btn" :class="{ active: skinMode === 'native' }" @click="skinMode = 'native'">原生</button>
+        <div class="seg-group" :title="t('designer.skinTooltip')">
+          <button class="seg-btn" :class="{ active: skinMode === 'shiba' }" @click="skinMode = 'shiba'">{{ t('designer.skinFlat') }}</button>
+          <button class="seg-btn" :class="{ active: skinMode === 'native' }" @click="skinMode = 'native'">{{ t('designer.skinNative') }}</button>
         </div>
 
-        <div class="seg-group" title="预览 PowerPoint 浅色 / 深色主题下的自适应外观">
+        <div class="seg-group" :title="t('designer.themePreviewTooltip')">
           <button
             class="seg-btn"
             :class="{ active: canvasTheme === 'light' }"
             @click="setCanvasTheme('light')"
           >
-            亮
+            {{ t('designer.themeLight') }}
           </button>
           <button
             class="seg-btn"
             :class="{ active: canvasTheme === 'dark' }"
             @click="setCanvasTheme('dark')"
           >
-            暗
+            {{ t('designer.themeDark') }}
           </button>
         </div>
 
@@ -39,58 +39,58 @@
           class="tb-btn"
           :class="{ active: interactiveMode }"
           @click="interactiveMode = !interactiveMode"
-          title="交互试玩：可直接在画布上拖动滑块、切换开关、输入文字"
+          :title="t('designer.playTooltip')"
         >
           <MousePointerClick :size="13" />
-          <span>{{ interactiveMode ? '退出试玩' : '试玩' }}</span>
+          <span>{{ interactiveMode ? t('designer.exitPlay') : t('designer.play') }}</span>
         </button>
 
         <button
           class="tb-btn modernize-btn"
           :disabled="isModernizing"
           @click="handleModernizeCurrent"
-          title="一键将旧窗体自动转化为现代扁平 UI（迁移 ActiveX、扁平按钮、优化配色与字体，支持 Ctrl+Z 撤销）"
+          :title="t('designer.modernizeTooltip')"
         >
           <Sparkles :size="12" />
-          <span>{{ isModernizing ? '改版中' : '现代化' }}</span>
+          <span>{{ isModernizing ? t('designer.modernizing') : t('designer.modernize') }}</span>
         </button>
       </div>
 
       <div class="bar-right">
-        <button class="tb-btn icon-only" :disabled="undoStack.length === 0" title="撤销 (Ctrl/Cmd+Z)" @click="undo">
+        <button class="tb-btn icon-only" :disabled="undoStack.length === 0" :title="t('designer.undo')" @click="undo">
           <Undo2 :size="13" />
         </button>
-        <button class="tb-btn icon-only" :disabled="redoStack.length === 0" title="重做 (Ctrl/Cmd+Y)" @click="redo">
+        <button class="tb-btn icon-only" :disabled="redoStack.length === 0" :title="t('designer.redo')" @click="redo">
           <Redo2 :size="13" />
         </button>
 
         <template v-if="selectedNames.length >= 2">
           <span class="bar-sep"></span>
-          <button class="tb-btn icon-only" title="左对齐" @click="alignSelected('left')"><AlignStartVertical :size="13" /></button>
-          <button class="tb-btn icon-only" title="顶对齐" @click="alignSelected('top')"><AlignStartHorizontal :size="13" /></button>
-          <button class="tb-btn icon-only" title="等宽" @click="alignSelected('sameWidth')"><MoveHorizontal :size="13" /></button>
-          <button class="tb-btn icon-only" title="等高" @click="alignSelected('sameHeight')"><MoveVertical :size="13" /></button>
+          <button class="tb-btn icon-only" :title="t('designer.alignLeft')" @click="alignSelected('left')"><AlignStartVertical :size="13" /></button>
+          <button class="tb-btn icon-only" :title="t('designer.alignTop')" @click="alignSelected('top')"><AlignStartHorizontal :size="13" /></button>
+          <button class="tb-btn icon-only" :title="t('designer.sameWidth')" @click="alignSelected('sameWidth')"><MoveHorizontal :size="13" /></button>
+          <button class="tb-btn icon-only" :title="t('designer.sameHeight')" @click="alignSelected('sameHeight')"><MoveVertical :size="13" /></button>
         </template>
 
         <span class="bar-sep"></span>
-        <select v-model.number="gridSize" class="mini-select" title="网格吸附粒度">
-          <option :value="1">无吸附</option>
+        <select v-model.number="gridSize" class="mini-select" :title="t('designer.gridTooltip')">
+          <option :value="1">{{ t('designer.gridNone') }}</option>
           <option :value="4">4px</option>
           <option :value="8">8px</option>
         </select>
 
-        <button class="tb-btn icon-only" :class="{ active: showOutlines }" title="显示控件名称轮廓" @click="showOutlines = !showOutlines">
+        <button class="tb-btn icon-only" :class="{ active: showOutlines }" :title="t('designer.outlinesTooltip')" @click="showOutlines = !showOutlines">
           <Scan :size="13" />
         </button>
 
-        <select v-model.number="scale" class="mini-select" title="画布缩放比例">
+        <select v-model.number="scale" class="mini-select" :title="t('designer.zoomTooltip')">
           <option :value="0.75">75%</option>
           <option :value="0.9">90%</option>
           <option :value="1">100%</option>
           <option :value="1.25">125%</option>
         </select>
 
-        <button class="tb-btn icon-only" :class="{ active: showInspector }" title="切换右侧属性面板" @click="showInspector = !showInspector">
+        <button class="tb-btn icon-only" :class="{ active: showInspector }" :title="t('designer.inspectorTooltip')" @click="showInspector = !showInspector">
           <SlidersHorizontal :size="13" />
         </button>
       </div>
@@ -101,31 +101,29 @@
       <!-- 左侧控件箱（可拖拽到窗体或 Frame/MultiPage，也可单击直接放置） -->
       <aside v-if="showToolbox" class="toolbox-pane" :style="{ width: `${toolboxWidth}px` }">
         <div class="tb-mode-bar">
-          <span class="tb-mode-title">控件箱</span>
-          <div class="seg-group tb-mode-seg" title="切换控件箱显示模式">
+          <span class="tb-mode-title">{{ t('designer.toolboxTitle') }}</span>
+          <div class="seg-group tb-mode-seg">
             <button
               class="seg-btn"
               :class="{ active: toolboxViewMode === 'icon' }"
-              title="图标列表模式"
               @click="setToolboxMode('icon')"
             >
               <List :size="11" />
-              <span>图标</span>
+              <span>{{ t('designer.viewIcon') }}</span>
             </button>
             <button
               class="seg-btn"
               :class="{ active: toolboxViewMode === 'preview' }"
-              title="真实控件预览模式"
               @click="setToolboxMode('preview')"
             >
               <Eye :size="11" />
-              <span>真实</span>
+              <span>{{ t('designer.viewPreview') }}</span>
             </button>
           </div>
         </div>
 
         <div class="tb-scroll">
-          <div class="tb-group-head shiba">★ Shiba 跨平台自绘（零 ActiveX）</div>
+          <div class="tb-group-head shiba">{{ t('designer.groupShiba') }}</div>
           <div class="tb-list" :class="{ 'is-preview': toolboxViewMode === 'preview' }">
             <div
               v-for="item in shibaTools"
@@ -142,7 +140,7 @@
             </div>
           </div>
 
-          <div class="tb-group-head">标准 MSForms 控件（Win & Mac）</div>
+          <div class="tb-group-head">{{ t('designer.groupNative') }}</div>
           <div class="tb-list" :class="{ 'is-preview': toolboxViewMode === 'preview' }">
             <div
               v-for="item in nativeTools"
@@ -287,6 +285,8 @@ import {
 } from 'lucide-vue-next'
 import type { FormControl, ModernizeReport, UserFormLayout } from '../types/ide'
 import * as api from '../api/bridge'
+import { useI18n } from '../i18n'
+const { t } = useI18n()
 import DesignerControlNode from './DesignerControlNode.vue'
 import PropertyInspector from './PropertyInspector.vue'
 import ToolboxControlPreview from './ToolboxControlPreview.vue'
@@ -1004,6 +1004,11 @@ function onKeydown(e: KeyboardEvent) {
   color: #f5b041 !important;
   border-color: rgba(227, 145, 35, 0.35) !important;
   background: rgba(227, 145, 35, 0.08) !important;
+}
+:global([data-theme='light']) .modernize-btn {
+  color: #b86b0a !important;
+  border-color: rgba(227, 145, 35, 0.45) !important;
+  background: rgba(227, 145, 35, 0.1) !important;
 }
 .modernize-btn:hover {
   background: rgba(227, 145, 35, 0.18) !important;

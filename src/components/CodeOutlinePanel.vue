@@ -5,20 +5,20 @@
       v-if="collapsed"
       type="button"
       class="outline-rail"
-      title="展开代码大纲（位于代码缩略图左侧）"
+      :title="t('outline.expandTooltip')"
       @click="toggleCollapsed"
     >
       <ChevronLeft :size="13" class="ol-rail-chev" />
       <ListTree :size="13" class="ol-head-ic" />
-      <span class="ol-rail-text">大纲</span>
+      <span class="ol-rail-text">{{ t('outline.title') }}</span>
       <span class="ol-rail-count">{{ filteredSymbols.length }}</span>
     </button>
 
     <template v-else>
       <div class="outline-head">
-        <div class="ol-head-left" title="点击折叠代码大纲" @click="toggleCollapsed">
+        <div class="ol-head-left" :title="t('outline.collapseTooltip')" @click="toggleCollapsed">
           <ListTree :size="13" class="ol-head-ic" />
-          <span class="ol-title">代码大纲</span>
+          <span class="ol-title">{{ t('outline.title') }}</span>
           <span class="badge-count">{{ filteredSymbols.length }}</span>
         </div>
 
@@ -26,15 +26,14 @@
           <button
             class="ol-filter-pill"
             :class="{ active: macrosOnly }"
-            title="仅显示宏与过程 (Sub / Function / Property)"
             @click="macrosOnly = !macrosOnly"
           >
-            仅宏 ({{ macroCount }})
+            Sub ({{ macroCount }})
           </button>
           <button
             type="button"
             class="ol-collapse-btn"
-            title="折叠代码大纲"
+            :title="t('outline.collapseTooltip')"
             @click="toggleCollapsed"
           >
             <ChevronRight :size="13" />
@@ -45,12 +44,12 @@
       <div class="outline-body">
         <div v-if="symbols.length > 8" class="ol-search-wrap">
           <Search :size="11" class="ol-search-ic" />
-          <input v-model="query" type="text" class="ol-search" placeholder="筛选大纲节点 / 宏..." />
+          <input v-model="query" type="text" class="ol-search" :placeholder="t('outline.title') + '...'" />
         </div>
 
         <div ref="listRef" class="ol-list">
           <div v-if="filteredSymbols.length === 0" class="ol-empty">
-            {{ symbols.length === 0 ? '当前文件暂无可解析的代码节点' : '无匹配的宏或节点' }}
+            {{ t('outline.empty') }}
           </div>
 
           <div
@@ -88,7 +87,7 @@
               v-if="canRunMacros && sym.isDirectlyRunnable"
               type="button"
               class="ol-run-btn"
-              :title="`在 Office 中运行宏 ${sym.name}()`"
+              :title="t('outline.runMacro', { name: sym.name })"
               @click.stop="emit('run-macro', sym)"
             >
               <Play :size="11" />
@@ -119,6 +118,8 @@ import {
   Zap,
 } from 'lucide-vue-next'
 import { getSymbolKindLabel, type VbaOutlineSymbol } from '../utils/vbaOutline'
+import { useI18n } from '../i18n'
+const { t } = useI18n()
 
 const props = defineProps<{
   symbols: VbaOutlineSymbol[]

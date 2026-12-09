@@ -7,13 +7,13 @@
         <span>{{ workspace.manifest.name }}</span>
       </div>
       <div class="sb-actions">
-        <button class="sb-icon-btn" title="打开模块化工程目录" @click="emit('open-workspace')">
+        <button class="sb-icon-btn" :title="t('sidebar.openTooltip')" @click="emit('open-workspace')">
           <FolderOpen :size="13" />
         </button>
-        <button class="sb-icon-btn" title="从 .pptm/.ppam 一键解包为模块化 Git 工程" @click="emit('unpack-package')">
+        <button class="sb-icon-btn" :title="t('sidebar.unpackTooltip')" @click="emit('unpack-package')">
           <PackageOpen :size="13" />
         </button>
-        <button class="sb-icon-btn" title="新建模块化工程" @click="emit('init-workspace')">
+        <button class="sb-icon-btn" :title="t('sidebar.newTooltip')" @click="emit('init-workspace')">
           <FolderPlus :size="13" />
         </button>
       </div>
@@ -22,7 +22,7 @@
     <!-- 搜索过滤 -->
     <div class="sb-search-wrap">
       <Search :size="12" class="sb-search-ic" />
-      <input v-model="query" type="text" class="sb-search" placeholder="筛选文件…" />
+      <input v-model="query" type="text" class="sb-search" :placeholder="t('sidebar.searchPlaceholder')" />
     </div>
 
     <!-- 分组资源树 -->
@@ -35,10 +35,10 @@
               <ChevronDown v-if="!collapsed.forms" :size="12" />
               <ChevronRight v-else :size="12" />
             </span>
-            <span class="sb-group-title">窗体</span>
+            <span class="sb-group-title">{{ t('sidebar.forms') }}</span>
           </span>
           <span class="sb-group-right">
-            <button class="sb-mini-add" title="新建跨平台窗体" @click.stop="emit('create-component', 'form')">+</button>
+            <button class="sb-mini-add" :title="t('sidebar.newForm')" @click.stop="emit('create-component', 'form')">+</button>
             <span class="badge-count">{{ forms.length }}</span>
           </span>
         </div>
@@ -52,7 +52,7 @@
           >
             <AppWindow :size="13" class="item-ic accent-ic" />
             <span class="item-name">{{ comp.name }}</span>
-            <span v-if="formActiveXCount(comp.name) > 0" class="badge-count danger" title="含 Windows ActiveX 控件">
+            <span v-if="formActiveXCount(comp.name) > 0" class="badge-count danger" :title="t('sidebar.activexWarnTitle', { count: formActiveXCount(comp.name) })">
               AX {{ formActiveXCount(comp.name) }}
             </span>
           </button>
@@ -67,10 +67,10 @@
               <ChevronDown v-if="!collapsed.modules" :size="12" />
               <ChevronRight v-else :size="12" />
             </span>
-            <span class="sb-group-title">模块</span>
+            <span class="sb-group-title">{{ t('sidebar.modules') }}</span>
           </span>
           <span class="sb-group-right">
-            <button class="sb-mini-add" title="新建标准模块" @click.stop="emit('create-component', 'module')">+</button>
+            <button class="sb-mini-add" :title="t('sidebar.newModule')" @click.stop="emit('create-component', 'module')">+</button>
             <span class="badge-count">{{ modules.length }}</span>
           </span>
         </div>
@@ -97,10 +97,10 @@
               <ChevronDown v-if="!collapsed.classes" :size="12" />
               <ChevronRight v-else :size="12" />
             </span>
-            <span class="sb-group-title">类模块</span>
+            <span class="sb-group-title">{{ t('sidebar.classes') }}</span>
           </span>
           <span class="sb-group-right">
-            <button class="sb-mini-add" title="新建类模块" @click.stop="emit('create-component', 'class')">+</button>
+            <button class="sb-mini-add" :title="t('sidebar.newClass')" @click.stop="emit('create-component', 'class')">+</button>
             <span class="badge-count">{{ classes.length }}</span>
           </span>
         </div>
@@ -126,7 +126,7 @@
               <ChevronDown v-if="!collapsed.meta" :size="12" />
               <ChevronRight v-else :size="12" />
             </span>
-            <span class="sb-group-title">配置</span>
+            <span class="sb-group-title">{{ t('sidebar.config') }}</span>
           </span>
         </div>
         <div v-show="!collapsed.meta" class="sb-items">
@@ -155,6 +155,8 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
+import { useI18n } from '../i18n'
+const { t } = useI18n()
 import {
   AppWindow,
   Box,

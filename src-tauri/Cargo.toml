@@ -24,3 +24,4 @@ anyhow.workspace = true
 chrono.workspace = true
 regex.workspace = true
 uuid.workspace = true
+ureq = { version = "2", features = ["json"] }
