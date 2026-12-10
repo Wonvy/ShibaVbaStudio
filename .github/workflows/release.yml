@@ -393,7 +393,8 @@ jobs:
               name: rel.name || `ShibaVBA Studio v${version}`,
               notes: rel.body || '',
               pub_date: new Date().toISOString(),
-              html_url: rel.html_url,
+              // 草稿阶段的 rel.html_url 是 untagged-… 临时地址，发布后会失效，改用正式标签地址
+              html_url: `https://github.com/${owner}/${repo}/releases/tag/${rel.tag_name}`,
               platforms,
             }
 
@@ -423,4 +424,4 @@ jobs:
                 draft: false,
               })
             }
-            console.log(`Release v${version} finalized (draft=${keepDraft}): ${rel.html_url}`)
+            console.log(`Release v${version} finalized (draft=${keepDraft}): ${manifest.html_url}`)
