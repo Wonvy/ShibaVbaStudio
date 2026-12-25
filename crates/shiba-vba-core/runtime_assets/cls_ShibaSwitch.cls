@@ -27,6 +27,7 @@ Private mValue As Boolean
 Private mEnabled As Boolean
 Private mCaption As String
 Private mReady As Boolean
+Private mHot As Boolean
 
 Private Sub Class_Initialize()
     mValue = False
@@ -54,8 +55,7 @@ Public Sub Attach(ByVal hostFrame As MSForms.Frame, _
     mEnabled = hostFrame.Enabled
 
     Dim bgClr As Long
-    bgClr = ShibaUI_BgColor()
-    If Not hostFrame.Parent Is Nothing Then bgClr = hostFrame.Parent.BackColor
+    bgClr = ShibaUI_SurfaceBehind(hostFrame)
 
     With mHost
         .Caption = ""
@@ -90,6 +90,7 @@ Public Sub Attach(ByVal hostFrame As MSForms.Frame, _
     Set mLabel = mHost.Controls.Add("Forms.Label.1", "shsw_lbl", True)
     With mLabel
         .Caption = mCaption
+        .WordWrap = False
         .SpecialEffect = fmSpecialEffectFlat
         .BorderStyle = fmBorderStyleNone
         .BackStyle = fmBackStyleTransparent
@@ -139,6 +140,19 @@ Private Sub mTrack_Click(): ToggleValue: End Sub
 Private Sub mKnob_Click(): ToggleValue: End Sub
 Private Sub mLabel_Click(): ToggleValue: End Sub
 Private Sub mHost_Click(): ToggleValue: End Sub
+Private Sub SetHot(ByVal v As Boolean)
+    If mHot = v Or Not mEnabled Then Exit Sub
+    mHot = v
+    Redraw
+End Sub
+Private Sub mTrack_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single): SetHot True: End Sub
+Private Sub mLabel_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single): SetHot True: End Sub
+Private Sub mHost_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single): SetHot False: End Sub
+' 快速连点的第二下只有 DblClick
+Private Sub mTrack_DblClick(ByVal Cancel As MSForms.ReturnBoolean): ToggleValue: End Sub
+Private Sub mKnob_DblClick(ByVal Cancel As MSForms.ReturnBoolean): ToggleValue: End Sub
+Private Sub mLabel_DblClick(ByVal Cancel As MSForms.ReturnBoolean): ToggleValue: End Sub
+Private Sub mHost_DblClick(ByVal Cancel As MSForms.ReturnBoolean): ToggleValue: End Sub
 
 Public Sub Redraw()
     On Error Resume Next
@@ -152,6 +166,22 @@ Public Sub Redraw()
     If swW > w Then swW = w
     topY = (h - swH) / 2
 
+    If ShibaDraw_Ready() Then
+        ' 圆角胶囊 + 圆形滑钮，一张图画完
+        Dim c As Long, k As Single, bg As Long
+        bg = mHost.BackColor
+        If mValue Then c = IIf(mHot, CLR_PRIMARY_HOVER, CLR_PRIMARY) Else c = ShibaDraw_Mix(bg, ShibaUI_FgColor(), IIf(mHot, 0.36!, 0.26!))
+        If Not mEnabled Then c = ShibaDraw_Mix(bg, ShibaUI_FgColor(), IIf(mValue, 0.22!, 0.12!))
+        mTrack.Move 0, ShibaDraw_Snap(topY), swW, swH
+        k = swH / 2!
+        If ShibaDraw_Begin("W" & c & mValue, swW, swH, bg) Then
+            ShibaDraw_Box 0, 0, swW, swH, 99, c
+            ShibaDraw_Dot IIf(mValue, swW - k, k), k, k - 2!, CLR_WHITE
+            ShibaDraw_Show mTrack, bg
+        End If
+        mKnob.Visible = False
+        GoTo drawText
+    End If
     mTrack.Move 0, topY, swW, swH
     If mValue Then
         mTrack.BackColor = IIf(mEnabled, CLR_PRIMARY, ShibaUI_TrackColor())
@@ -168,6 +198,8 @@ Public Sub Redraw()
     knobX = IIf(mValue, swW - knobSize - 2, 2)
     mKnob.Move knobX, topY + 2, knobSize, knobSize
 
+drawText:
+    mLabel.ForeColor = IIf(mEnabled, ShibaUI_FgColor(), ShibaUI_MutedColor())
     If Len(mCaption) > 0 And w > swW + 6 Then
         mLabel.Visible = True
         mLabel.Move swW + 6, IIf(h > 13, (h - 12) / 2, 0), w - swW - 6, 13

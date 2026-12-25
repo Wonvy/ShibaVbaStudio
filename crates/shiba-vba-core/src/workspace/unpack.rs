@@ -183,6 +183,7 @@ pub fn unpack_package_to_workspace(
             mac_compat: true,
             tree_shake: true,
             convert_command_buttons: false,
+            before_attach: None,
         },
         ribbon: ribbon_cfg,
         host_template: None,

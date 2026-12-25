@@ -319,6 +319,10 @@ pub struct ShibaRuntimeConfig {
     pub tree_shake: bool,
     #[serde(default)]
     pub convert_command_buttons: bool,
+    /// Name of a project `Sub(frm As Object)` woven into every form right before `ShibaUI_Attach`,
+    /// e.g. to localize captions before the flat skins copy them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_attach: Option<String>,
 }
 
 fn default_theme() -> String {
@@ -333,6 +337,7 @@ impl Default for ShibaRuntimeConfig {
             mac_compat: true,
             tree_shake: true,
             convert_command_buttons: false,
+            before_attach: None,
         }
     }
 }

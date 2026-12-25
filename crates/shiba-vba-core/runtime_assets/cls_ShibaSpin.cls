@@ -19,12 +19,14 @@ Private WithEvents mSpin As MSForms.SpinButton
 Private WithEvents mUpHit As MSForms.Label
 Private WithEvents mDnHit As MSForms.Label
 Private mBg As MSForms.Label
-Private mDiv As MSForms.Label
-Private mUpBg As MSForms.Label
-Private mDnBg As MSForms.Label
 Private mHost As cls_ShibaFormHost
 Private mIsHorizontal As Boolean
 Private mHoverPart As Long ' 0=none, 1=up/right, 2=down/left
+Private mDownPart As Long
+Private mHolding As Boolean
+Private mSurface As Long
+Private mJoined As Boolean ' 已并进左边输入框的底框，自己不画外框
+Private mWasOn As Boolean
 
 Public Sub Attach(ByVal spn As MSForms.SpinButton, ByVal host As cls_ShibaFormHost)
     On Error GoTo failHandler
@@ -35,14 +37,10 @@ Public Sub Attach(ByVal spn As MSForms.SpinButton, ByVal host As cls_ShibaFormHo
     Set ctrls = spn.Parent.Controls
     If ctrls Is Nothing Then Exit Sub
 
-    Dim l As Single, t As Single, w As Single, h As Single
-    l = spn.Left
-    t = spn.Top
-    w = spn.Width
-    h = spn.Height
+    Dim l As Single, t As Single, w As Single, h As Single, vis As Boolean, k As String
+    l = spn.Left: t = spn.Top: w = spn.Width: h = spn.Height
     If w < 14 Then w = 14
     If h < 14 Then h = 14
-
     If spn.Orientation = fmOrientationHorizontal Then
         mIsHorizontal = True
     ElseIf spn.Orientation = fmOrientationVertical Then
@@ -50,136 +48,177 @@ Public Sub Attach(ByVal spn As MSForms.SpinButton, ByVal host As cls_ShibaFormHo
     Else
         mIsHorizontal = (w > h)
     End If
+    vis = spn.Visible: k = spn.Name
 
-    Dim vis As Boolean, ena As Boolean, baseKey As String
-    vis = spn.Visible
-    ena = spn.Enabled
-    baseKey = spn.Name
-
-    ' 1. 扁平 1px 外框底板
-    Set mBg = ctrls.Add("Forms.Label.1", "__sbspn_bg_" & baseKey, True)
-    With mBg
-        .Caption = ""
-        .Left = l
-        .Top = t
-        .Width = w
-        .Height = h
-        .Visible = vis
-        .Enabled = ena
-        .BackStyle = fmBackStyleOpaque
-        .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleSingle
-        .BorderColor = ShibaUI_InputBorderColor()
-        .BackColor = ShibaUI_CardColor()
-    End With
-
-    Dim halfW As Single, halfH As Single
-    Dim upL As Single, upT As Single, upW As Single, upH As Single
-    Dim dnL As Single, dnT As Single, dnW As Single, dnH As Single
-    Dim divL As Single, divT As Single, divW As Single, divH As Single
-    Dim upGlyph As String, dnGlyph As String
-
+    ' 一张底图画好外框、分隔线、悬停底色和箭头，上面盖两个透明热区
+    Set mBg = ShibaDraw_Layer(ctrls, "__sbspn_bg_" & k, l, t, w, h, vis)
     If mIsHorizontal Then
-        halfW = (w - 3) / 2!
-        If halfW < 5 Then halfW = 5
-        ' 左侧减小，右侧增大
-        dnL = l + 1: dnT = t + 1: dnW = halfW: dnH = h - 2
-        divL = l + 1 + halfW: divT = t + 2: divW = 0.75!: divH = h - 4
-        upL = divL + 0.75!: upT = t + 1: upW = w - (upL - l) - 1: upH = h - 2
-        dnGlyph = ChrW(&H25C2) ' ◂
-        upGlyph = ChrW(&H25B8) ' ▸
+        Set mDnHit = ShibaDraw_Layer(ctrls, "__sbspn_dn_" & k, l, t, w / 2!, h, vis)
+        Set mUpHit = ShibaDraw_Layer(ctrls, "__sbspn_up_" & k, l + w / 2!, t, w / 2!, h, vis)
     Else
-        halfH = (h - 3) / 2!
-        If halfH < 5 Then halfH = 5
-        ' 上方增大，下方减小
-        upL = l + 1: upT = t + 1: upW = w - 2: upH = halfH
-        divL = l + 2: divT = t + 1 + halfH: divW = w - 4: divH = 0.75!
-        dnL = l + 1: dnT = divT + 0.75!: dnW = w - 2: dnH = h - (dnT - t) - 1
-        upGlyph = ChrW(&H25B4) ' ▴
-        dnGlyph = ChrW(&H25BE) ' ▾
+        Set mUpHit = ShibaDraw_Layer(ctrls, "__sbspn_up_" & k, l, t, w, h / 2!, vis)
+        Set mDnHit = ShibaDraw_Layer(ctrls, "__sbspn_dn_" & k, l, t + h / 2!, w, h / 2!, vis)
+    End If
+    If Len(spn.ControlTipText) > 0 Then
+        mUpHit.ControlTipText = spn.ControlTipText
+        mDnHit.ControlTipText = spn.ControlTipText
     End If
 
-    ' 2. 按钮底色面
-    Set mUpBg = ctrls.Add("Forms.Label.1", "__sbspn_ub_" & baseKey, True)
-    SetupSubBox mUpBg, upL, upT, upW, upH, vis, ena, ""
-
-    Set mDnBg = ctrls.Add("Forms.Label.1", "__sbspn_db_" & baseKey, True)
-    SetupSubBox mDnBg, dnL, dnT, dnW, dnH, vis, ena, ""
-
-    ' 3. 1px 柔和中分割线
-    Set mDiv = ctrls.Add("Forms.Label.1", "__sbspn_dv_" & baseKey, True)
-    With mDiv
-        .Caption = ""
-        .Left = divL
-        .Top = divT
-        .Width = divW
-        .Height = divH
-        .Visible = vis
-        .BackStyle = fmBackStyleOpaque
-        .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleNone
-        .BackColor = ShibaUI_BorderColor()
-    End With
-
-    ' 4. 顶层透明交互热区（含极简箭头字符）
-    Dim glyphPt As Single
-    glyphPt = 7.5!
-    If Not mIsHorizontal And upH < 11 Then glyphPt = 6.5!
-
-    Set mUpHit = ctrls.Add("Forms.Label.1", "__sbspn_up_" & baseKey, True)
-    SetupHitBox mUpHit, upL, upT, upW, upH, vis, ena, upGlyph, glyphPt, spn.ControlTipText
-
-    Set mDnHit = ctrls.Add("Forms.Label.1", "__sbspn_dn_" & baseKey, True)
-    SetupHitBox mDnHit, dnL, dnT, dnW, dnH, vis, ena, dnGlyph, glyphPt, spn.ControlTipText
-
-    ' 隐藏丑陋的 3D 原生 SpinButton（对象仍存活以承载属性与事件）
-    spn.Visible = False
-    ApplyNormal
+    ' 原生控件移到可视区外而不是隐藏：业务代码之后改 Visible / Enabled 时 Sync 才能据此跟上
+    spn.TabStop = False
+    spn.Left = -2000
     Exit Sub
 
 failHandler:
     On Error GoTo 0
 End Sub
 
-Private Sub SetupSubBox(ByVal lbl As MSForms.Label, ByVal l As Single, ByVal t As Single, ByVal w As Single, ByVal h As Single, ByVal vis As Boolean, ByVal ena As Boolean, ByVal cap As String)
-    With lbl
-        .Caption = cap
-        .Left = l: .Top = t: .Width = IIf(w > 1, w, 1): .Height = IIf(h > 1, h, 1)
-        .Visible = vis
-        .Enabled = ena
-        .BackStyle = fmBackStyleOpaque
-        .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleNone
-        .BackColor = ShibaUI_CardColor()
-    End With
+Public Property Get Box() As MSForms.Label
+    Set Box = mBg
+End Property
+
+Public Property Get Horizontal() As Boolean
+    Horizontal = mIsHorizontal
+End Property
+
+' 左边紧挨着输入框时合成一个数字框：与输入框对齐，只留箭头和分隔线
+Public Sub JoinTo(ByVal t As Single, ByVal h As Single)
+    On Error Resume Next
+    mJoined = True
+    mBg.Move mBg.Left, t + 1.5!, mBg.Width - 1.5!, h - 3!
+    mUpHit.Move mBg.Left, t, mBg.Width, h / 2!
+    mDnHit.Move mBg.Left, t + h / 2!, mBg.Width, h / 2!
+    mBg.ZOrder 0: mUpHit.ZOrder 0: mDnHit.ZOrder 0
+    On Error GoTo 0
 End Sub
 
-Private Sub SetupHitBox(ByVal lbl As MSForms.Label, ByVal l As Single, ByVal t As Single, ByVal w As Single, ByVal h As Single, ByVal vis As Boolean, ByVal ena As Boolean, ByVal glyph As String, ByVal fontPt As Single, ByVal tip As String)
-    With lbl
-        .Caption = glyph
-        .Left = l: .Top = t: .Width = IIf(w > 1, w, 1): .Height = IIf(h > 1, h, 1)
-        .Visible = vis
-        .Enabled = ena
-        .BackStyle = fmBackStyleTransparent
-        .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleNone
-        .TextAlign = fmTextAlignCenter
-        .Font.Name = ShibaUI_FontName()
-        .Font.Size = fontPt
-        .ForeColor = ShibaUI_MutedColor()
-        If Len(tip) > 0 Then .ControlTipText = tip
-    End With
+Public Sub Repaint()
+    On Error Resume Next
+    If mJoined Then mSurface = ShibaUI_CardColor() Else mSurface = mHost.SurfaceBehind(mBg)
+    mWasOn = mSpin.Enabled
+    Paint
+    On Error GoTo 0
+End Sub
+
+Public Sub Sync()
+    On Error Resume Next
+    If mBg.Visible <> mSpin.Visible Then
+        mBg.Visible = mSpin.Visible: mUpHit.Visible = mSpin.Visible: mDnHit.Visible = mSpin.Visible
+    End If
+    If mSpin.Enabled <> mWasOn Then
+        mWasOn = mSpin.Enabled
+        mUpHit.Enabled = mWasOn: mDnHit.Enabled = mWasOn
+        Paint
+    End If
+    On Error GoTo 0
+End Sub
+
+Private Sub Paint()
+    On Error Resume Next
+    If mBg Is Nothing Then Exit Sub
+    If Not mHost Is Nothing Then If Not mHost.Ready Then Exit Sub
+    Dim w As Single, h As Single, fill As Long, bdr As Long, c1 As Long, c2 As Long, s As Single, p As Single, hf As Long
+    w = mBg.Width: h = mBg.Height
+    fill = ShibaUI_CardColor()
+    If Not mSpin.Enabled Then fill = ShibaDraw_Mix(fill, ShibaUI_FgColor(), 0.05!)
+    bdr = IIf(mHoverPart > 0, CLR_PRIMARY, ShibaUI_InputBorderColor())
+    c1 = ArrowColor(1): c2 = ArrowColor(2)
+    hf = IIf(mDownPart > 0, ShibaUI_SecDownColor(), ShibaUI_SecHoverColor())
+    p = ShibaDraw_Px()
+    If ShibaDraw_Begin("S" & fill & "," & bdr & "," & c1 & "," & c2 & "," & hf & mJoined & mIsHorizontal & mHoverPart, w, h, IIf(mJoined, fill, mSurface)) Then
+        If Not mJoined Then ShibaDraw_Box 0, 0, w, h, 4, fill, bdr
+        If mIsHorizontal Then
+            If mHoverPart = 1 Then ShibaDraw_Box w / 2! + 1.5!, 2.25!, w / 2! - 3.75!, h - 4.5!, 2.5!, hf
+            If mHoverPart = 2 Then ShibaDraw_Box 2.25!, 2.25!, w / 2! - 3.75!, h - 4.5!, 2.5!, hf
+            ShibaDraw_Box w / 2!, 3.75!, p, h - 7.5!, 0, ShibaUI_BorderColor()
+            s = ArrowSize(w / 2!, h)
+            ShibaDraw_Chevron w * 0.75!, h / 2!, s, 1, c1, 1.25!
+            ShibaDraw_Chevron w * 0.25!, h / 2!, s, 3, c2, 1.25!
+        Else
+            If mHoverPart = 1 Then ShibaDraw_Box 1.5!, IIf(mJoined, 0!, 1.5!), w - 3!, h / 2! - IIf(mJoined, 0!, 1.5!), 2.5!, hf
+            If mHoverPart = 2 Then ShibaDraw_Box 1.5!, h / 2!, w - 3!, h / 2! - IIf(mJoined, 0!, 1.5!), 2.5!, hf
+            If mJoined Then ShibaDraw_Box 0, 2.25!, p, h - 4.5!, 0, ShibaUI_BorderColor()
+            s = ArrowSize(h / 2!, w)
+            ShibaDraw_Chevron w / 2!, h * 0.27!, s, 0, c1, 1.25!
+            ShibaDraw_Chevron w / 2!, h * 0.73!, s, 2, c2, 1.25!
+        End If
+        ShibaDraw_Show mBg, IIf(mJoined, fill, mSurface)
+    Else
+        mBg.BackStyle = fmBackStyleOpaque: mBg.BackColor = fill
+        mBg.BorderStyle = fmBorderStyleSingle: mBg.BorderColor = bdr
+        SetGlyph mUpHit, ChrW(IIf(mIsHorizontal, &H25B8, &H25B4)), c1
+        SetGlyph mDnHit, ChrW(IIf(mIsHorizontal, &H25C2, &H25BE)), c2
+    End If
+    On Error GoTo 0
+End Sub
+
+' 箭头半宽：短边 along 是箭头尖方向可用的长度，across 是另一方向
+Private Function ArrowSize(ByVal along As Single, ByVal across As Single) As Single
+    ArrowSize = along * 0.4!
+    If ArrowSize > across * 0.27! Then ArrowSize = across * 0.27!
+    If ArrowSize > 4! Then ArrowSize = 4!
+    If ArrowSize < 2.6! Then ArrowSize = 2.6!
+End Function
+
+Private Function ArrowColor(ByVal part As Long) As Long
+    If Not mSpin.Enabled Then
+        ArrowColor = ShibaDraw_Mix(ShibaUI_CardColor(), ShibaUI_FgColor(), 0.3!)
+    ElseIf mHoverPart = part Then
+        ArrowColor = CLR_PRIMARY
+    Else
+        ArrowColor = ShibaDraw_Mix(ShibaUI_MutedColor(), ShibaUI_FgColor(), 0.35!)
+    End If
+End Function
+
+Private Sub SetGlyph(ByVal lbl As MSForms.Label, ByVal g As String, ByVal clr As Long)
+    lbl.Caption = g
+    lbl.TextAlign = fmTextAlignCenter
+    lbl.Font.Size = 9
+    lbl.ForeColor = clr
 End Sub
 
 Public Sub ApplyNormal()
-    On Error Resume Next
     mHoverPart = 0
-    If Not mBg Is Nothing Then mBg.BorderColor = ShibaUI_InputBorderColor()
-    If Not mUpBg Is Nothing Then mUpBg.BackColor = ShibaUI_CardColor()
-    If Not mDnBg Is Nothing Then mDnBg.BackColor = ShibaUI_CardColor()
-    If Not mUpHit Is Nothing Then mUpHit.ForeColor = ShibaUI_MutedColor()
-    If Not mDnHit Is Nothing Then mDnHit.ForeColor = ShibaUI_MutedColor()
+    Paint
+End Sub
+
+Private Sub HoverOn(ByVal part As Long)
+    On Error Resume Next
+    If Not mSpin.Enabled Or mHoverPart = part Then Exit Sub
+    mHoverPart = part
+    If Not mHost Is Nothing Then mHost.SetActiveHover Me
+    Paint
     On Error GoTo 0
+End Sub
+
+Private Sub Press(ByVal part As Long)
+    On Error Resume Next
+    If Not mSpin.Enabled Then Exit Sub
+    mHoverPart = part
+    mDownPart = part
+    Paint
+    HoldStep IIf(part = 1, 1, -1)
+    On Error GoTo 0
+End Sub
+
+Private Sub EndPress()
+    mHolding = False
+    mDownPart = 0
+    Paint
+End Sub
+
+' 按住连续步进：先停 0.4 秒，之后每 0.05 秒一步；松开即停（Mac 无法查询按键状态，只走一步）
+Private Sub HoldStep(ByVal deltaSign As Long)
+    Dim d As Single
+    mHolding = True
+    StepValue deltaSign
+    d = 0.4!
+    Do While mHolding
+        If Not ShibaUI_HoldWait(d) Then Exit Do
+        If Not mHolding Or mSpin Is Nothing Then Exit Do
+        StepValue deltaSign
+        d = 0.05!
+    Loop
 End Sub
 
 Private Sub StepValue(ByVal deltaSign As Long)
@@ -210,73 +249,48 @@ Private Sub StepValue(ByVal deltaSign As Long)
         mSpin.Value = nextV
     End If
     On Error GoTo 0
+    ' 与原生一致：即使 Value 已到头也触发 SpinUp / SpinDown
+    ShibaUI_FireEvent mSpin, IIf(deltaSign > 0, "SpinUp", "SpinDown")
 End Sub
 
 Private Sub mUpHit_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    On Error Resume Next
-    If Not mSpin.Enabled Then Exit Sub
-    If mHoverPart <> 1 Then
-        mHoverPart = 1
-        If Not mHost Is Nothing Then mHost.SetActiveHover Me
-        mBg.BorderColor = CLR_PRIMARY
-        mUpBg.BackColor = ShibaUI_SecHoverColor()
-        mUpHit.ForeColor = CLR_PRIMARY
-        mDnBg.BackColor = ShibaUI_CardColor()
-        mDnHit.ForeColor = ShibaUI_MutedColor()
-    End If
-    On Error GoTo 0
-End Sub
-
-Private Sub mDnHit_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    On Error Resume Next
-    If Not mSpin.Enabled Then Exit Sub
-    If mHoverPart <> 2 Then
-        mHoverPart = 2
-        If Not mHost Is Nothing Then mHost.SetActiveHover Me
-        mBg.BorderColor = CLR_PRIMARY
-        mDnBg.BackColor = ShibaUI_SecHoverColor()
-        mDnHit.ForeColor = CLR_PRIMARY
-        mUpBg.BackColor = ShibaUI_CardColor()
-        mUpHit.ForeColor = ShibaUI_MutedColor()
-    End If
-    On Error GoTo 0
+    HoverOn 1
 End Sub
 
 Private Sub mUpHit_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    On Error Resume Next
-    If Button <> 1 Or Not mSpin.Enabled Then Exit Sub
-    mUpBg.BackColor = ShibaUI_SecDownColor()
-    StepValue 1
-    On Error GoTo 0
+    If Button = 1 Then Press 1
 End Sub
 
 Private Sub mUpHit_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    On Error Resume Next
-    If mHoverPart = 1 Then mUpBg.BackColor = ShibaUI_SecHoverColor() Else ApplyNormal
-    On Error GoTo 0
+    EndPress
+End Sub
+
+' 快速连点的第二下没有 MouseDown，只有 DblClick
+Private Sub mUpHit_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
+    Press 1
+End Sub
+
+Private Sub mDnHit_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    HoverOn 2
 End Sub
 
 Private Sub mDnHit_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    On Error Resume Next
-    If Button <> 1 Or Not mSpin.Enabled Then Exit Sub
-    mDnBg.BackColor = ShibaUI_SecDownColor()
-    StepValue -1
-    On Error GoTo 0
+    If Button = 1 Then Press 2
 End Sub
 
 Private Sub mDnHit_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    On Error Resume Next
-    If mHoverPart = 2 Then mDnBg.BackColor = ShibaUI_SecHoverColor() Else ApplyNormal
-    On Error GoTo 0
+    EndPress
+End Sub
+
+' 快速连点的第二下没有 MouseDown，只有 DblClick
+Private Sub mDnHit_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
+    Press 2
 End Sub
 
 Private Sub Class_Terminate()
     On Error Resume Next
     Set mUpHit = Nothing
     Set mDnHit = Nothing
-    Set mUpBg = Nothing
-    Set mDnBg = Nothing
-    Set mDiv = Nothing
     Set mBg = Nothing
     Set mSpin = Nothing
     Set mHost = Nothing

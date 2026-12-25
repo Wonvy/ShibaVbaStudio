@@ -71,6 +71,45 @@ Attribute NewEnum.VB_UserMemId = -4
     Set NewEnum = mItems.[_NewEnum]
 End Property
 
+' 按列排序（0 = 主文本，n = 第 n 个子项），稳定排序，保留 Key
+Public Sub SortBy(ByVal colKey As Long, ByVal descending As Boolean)
+    Dim n As Long, i As Long, j As Long
+    n = mItems.Count
+    If n < 2 Then Exit Sub
+    Dim arr() As cls_ShibaListItem, keys() As String
+    ReDim arr(1 To n)
+    ReDim keys(1 To n)
+    For i = 1 To n
+        Set arr(i) = mItems(i)
+        If colKey <= 0 Then keys(i) = arr(i).Text Else keys(i) = arr(i).SubItems(colKey)
+    Next i
+    Dim tmpItem As cls_ShibaListItem, tmpKey As String, c As Long
+    For i = 2 To n
+        Set tmpItem = arr(i)
+        tmpKey = keys(i)
+        j = i - 1
+        Do While j >= 1
+            c = StrComp(keys(j), tmpKey, vbTextCompare)
+            If descending Then c = -c
+            If c <= 0 Then Exit Do
+            Set arr(j + 1) = arr(j)
+            keys(j + 1) = keys(j)
+            j = j - 1
+        Loop
+        Set arr(j + 1) = tmpItem
+        keys(j + 1) = tmpKey
+    Next i
+    Set mItems = New Collection
+    For i = 1 To n
+        If Len(arr(i).Key) > 0 Then
+            mItems.Add arr(i), arr(i).Key
+        Else
+            mItems.Add arr(i)
+        End If
+    Next i
+    Reindex
+End Sub
+
 Private Sub Reindex()
     Dim i As Long
     For i = 1 To mItems.Count

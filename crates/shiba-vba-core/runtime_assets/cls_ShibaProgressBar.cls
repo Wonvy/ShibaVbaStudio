@@ -65,8 +65,7 @@ Public Sub Attach(ByVal hostFrame As MSForms.Frame, _
     mShowText = showText
 
     Dim bgClr As Long
-    bgClr = ShibaUI_BgColor()
-    If Not hostFrame.Parent Is Nothing Then bgClr = hostFrame.Parent.BackColor
+    bgClr = ShibaUI_SurfaceBehind(hostFrame)
 
     With mHost
         .Caption = ""
@@ -186,6 +185,8 @@ Public Sub Redraw()
     If h < 6 Then h = 6
 
     mTrack.Move 0, 0, w, h
+    Dim tc As Long
+    tc = ShibaDraw_Mix(mHost.BackColor, ShibaUI_FgColor(), 0.13!)
 
     Dim ratio As Double
     If mMax > mMin Then
@@ -198,10 +199,21 @@ Public Sub Redraw()
 
     Dim fw As Single
     fw = CSng((w - 2) * ratio)
+    If ShibaDraw_Ready() And fw > 0 And fw < h Then fw = h ' 圆头至少要一个圆那么宽
     If fw < 0 Then fw = 0
     mFill.Visible = (fw > 0.5)
     If mFill.Visible Then
-        mFill.Move 1, 1, fw, IIf(h > 2, h - 2, h)
+        If ShibaDraw_Ready() Then
+            mFill.Visible = False
+        Else
+            mFill.Move 1, 1, fw, IIf(h > 2, h - 2, h)
+        End If
+    End If
+
+    If ShibaDraw_Begin("", w, h, mHost.BackColor) Then
+        ShibaDraw_Box 0, 0, w, h, 99, tc
+        If fw > 0.5 Then ShibaDraw_Box 0, 0, fw + IIf(ratio >= 1, 2, 0), h, 99, CLR_PRIMARY
+        ShibaDraw_Show mTrack, mHost.BackColor
     End If
 
     mText.Visible = mShowText And (h >= 12)

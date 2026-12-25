@@ -664,6 +664,15 @@ fn populate_multipage_control<R: Read + Seek>(
         })
         .unwrap_or_default();
 
+    // Site order in `f` is not the tab order (pages can be dragged in the designer). The `x` stream ends
+    // with the page IDs in tab order; captions in `o` follow that order too.
+    if let Some(x) = read_stream_bytes(comp, &format!("{}/x", mp_path)) {
+        let order = tab_order_from_x(&x, pages.len());
+        if pages.iter().all(|p| order.contains(&p.id)) {
+            pages.sort_by_key(|p| order.iter().position(|id| *id == p.id));
+        }
+    }
+
     for (i, p) in pages.iter_mut().enumerate() {
         if let Some(cap) = ctrl.tab_captions.get(i) {
             if !cap.is_empty() {
@@ -678,6 +687,32 @@ fn populate_multipage_control<R: Read + Seek>(
         ctrl.tab_captions = pages.iter().map(|p| p.caption.clone()).collect();
     }
     ctrl.children = pages;
+}
+
+/// Page IDs in tab order: the last `count` little-endian i32 values of a MultiPage `x` stream (MS-OFORMS 2.2.6).
+fn tab_order_from_x(x: &[u8], count: usize) -> Vec<i32> {
+    if count == 0 || x.len() < count * 4 {
+        return Vec::new();
+    }
+    x[x.len() - count * 4..]
+        .chunks_exact(4)
+        .map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect()
+}
+
+#[cfg(test)]
+mod tab_order_tests {
+    use super::tab_order_from_x;
+
+    #[test]
+    fn page_ids_come_from_the_tail_of_x() {
+        let mut x = vec![0u8, 2, 12, 0, 6, 0, 0, 0, 3, 0, 0, 0, 18, 0, 0, 0];
+        for id in [245i32, 246, 541] {
+            x.extend_from_slice(&id.to_le_bytes());
+        }
+        assert_eq!(tab_order_from_x(&x, 3), vec![245, 246, 541]);
+        assert!(tab_order_from_x(&x[..4], 3).is_empty());
+    }
 }
 
 fn populate_page_control<R: Read + Seek>(

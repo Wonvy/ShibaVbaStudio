@@ -11,6 +11,7 @@ Option Explicit
 
 Private mItems As Collection
 Private mOwner As Object ' cls_ShibaListView
+Private mDesign As Boolean ' 当前列来自设计器
 
 Private Sub Class_Initialize()
     Set mItems = New Collection
@@ -25,6 +26,12 @@ Public Sub InitOwner(ByVal owner As Object)
     Set mOwner = owner
 End Sub
 
+Public Sub AddDesign(ByVal Text As String, ByVal Width As Single)
+    mDesign = False
+    Add , , Text, Width
+    mDesign = True
+End Sub
+
 Public Function Add(Optional ByVal Index As Variant, _
                     Optional ByVal Key As Variant, _
                     Optional ByVal Text As Variant = "", _
@@ -32,6 +39,7 @@ Public Function Add(Optional ByVal Index As Variant, _
                     Optional ByVal Alignment As Variant = 0, _
                     Optional ByVal Icon As Variant) As cls_ShibaColHeader
     Dim ch As cls_ShibaColHeader
+    If mDesign Then Set mItems = New Collection: mDesign = False ' 代码定义的列替换设计器的列
     Set ch = New cls_ShibaColHeader
     ch.Text = CStr(Text)
     If IsNumeric(Width) Then ch.Width = CSng(Width) Else ch.Width = 80

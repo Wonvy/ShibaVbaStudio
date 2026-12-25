@@ -27,6 +27,9 @@ Private mCaption As String
 Private mMode As Long            ' 0=CommandButton, 1=单层扁平Label, 2=三层垂直居中扁平按钮
 Private mRole As Long
 Private mIsHovered As Boolean
+Private mSurface As Long           ' 按钮四角露出的底色
+Private mWasOn As Boolean
+Private mFontSize As Single
 
 Private mNormalBg As Long
 Private mNormalFg As Long
@@ -93,7 +96,7 @@ Public Sub AttachCommandButton(ByVal btn As MSForms.CommandButton, ByVal host As
     With mBg
         .Caption = ""
         .Left = btn.Left: .Top = btn.Top: .Width = btn.Width: .Height = btn.Height
-        .Visible = btn.Visible: .Enabled = btn.Enabled
+        .Visible = btn.Visible ' 始终 Enabled：禁用的 Label 会把图片画成灰影
         .BackStyle = fmBackStyleOpaque
         .SpecialEffect = fmSpecialEffectFlat
         .BorderStyle = mNormalBorderStyle
@@ -104,7 +107,7 @@ Public Sub AttachCommandButton(ByVal btn As MSForms.CommandButton, ByVal host As
     Set mTxt = parentCtrls.Add("Forms.Label.1", txName, True)
     With mTxt
         .Caption = mCaption
-        .Visible = btn.Visible: .Enabled = btn.Enabled
+        .Visible = btn.Visible ' 始终 Enabled：禁用的 Label 会画成浮雕重影，改用浅色字表示
         .BackStyle = fmBackStyleTransparent
         .SpecialEffect = fmSpecialEffectFlat
         .BorderStyle = fmBorderStyleNone
@@ -113,7 +116,6 @@ Public Sub AttachCommandButton(ByVal btn As MSForms.CommandButton, ByVal host As
         .Font.Name = btn.Font.Name
         .Font.Size = btn.Font.Size
         .Font.Bold = btn.Font.Bold
-        .Font.Italic = btn.Font.Italic
         .ForeColor = IIf(btn.Enabled, mNormalFg, ShibaUI_MutedColor())
     End With
 
@@ -135,7 +137,10 @@ Public Sub AttachCommandButton(ByVal btn As MSForms.CommandButton, ByVal host As
     mLbl.ZOrder 0
 
     ' 隐藏原生 3D CommandButton（点击扁平热区时通过 mCmd.Value = True 触发原 _Click 事件）
-    btn.Visible = False
+    ' 原生控件移到可视区外而不是隐藏：业务代码之后改 Visible / Enabled 时，
+    ' ShibaUI_SyncSkins 才能据此同步自绘皮肤，原生 3D 控件也不会冒出来
+    btn.TabStop = False
+    btn.Left = -2000
     ApplyNormal
     Exit Sub
 
@@ -184,8 +189,7 @@ Public Sub AttachFlatButton(ByVal lbl As MSForms.Label, ByVal host As cls_ShibaF
         .Top = lbl.Top
         .Width = lbl.Width
         .Height = lbl.Height
-        .Visible = lbl.Visible
-        .Enabled = lbl.Enabled
+        .Visible = lbl.Visible ' 始终 Enabled：禁用的 Label 会把图片画成灰影
         .BackStyle = fmBackStyleOpaque
         .SpecialEffect = fmSpecialEffectFlat
         .BorderStyle = mNormalBorderStyle
@@ -197,8 +201,7 @@ Public Sub AttachFlatButton(ByVal lbl As MSForms.Label, ByVal host As cls_ShibaF
     Set mTxt = parentCtrls.Add("Forms.Label.1", txName, True)
     With mTxt
         .Caption = mCaption
-        .Visible = lbl.Visible
-        .Enabled = lbl.Enabled
+        .Visible = lbl.Visible ' 始终 Enabled：禁用的 Label 会画成浮雕重影，改用浅色字表示
         .BackStyle = fmBackStyleTransparent
         .SpecialEffect = fmSpecialEffectFlat
         .BorderStyle = fmBorderStyleNone
@@ -207,7 +210,6 @@ Public Sub AttachFlatButton(ByVal lbl As MSForms.Label, ByVal host As cls_ShibaF
         .Font.Name = lbl.Font.Name
         .Font.Size = lbl.Font.Size
         .Font.Bold = lbl.Font.Bold
-        .Font.Italic = lbl.Font.Italic
         .ForeColor = IIf(lbl.Enabled, mNormalFg, ShibaUI_MutedColor())
     End With
 
@@ -244,6 +246,38 @@ fallbackSingle:
     On Error GoTo 0
 End Sub
 
+' 英文单词不能拆行：最长的单词放不下，或折行后超出按钮高度时，缩小字号
+Private Sub FitWords(ByVal w As Single)
+    On Error Resume Next
+    Dim a() As String, i As Long, m As Single, cap As String, big As Single, ok As Boolean
+    cap = mTxt.Caption
+    If Len(cap) < 2 Then Exit Sub
+    If mFontSize = 0 Then mFontSize = mTxt.Font.Size
+    If mTxt.Font.Size <> mFontSize Then mTxt.Font.Size = mFontSize
+    a = Split(Replace(Replace(cap, vbCr, " "), vbLf, " "), " ")
+    Do
+        mTxt.WordWrap = False
+        big = 0
+        For i = 0 To UBound(a)
+            If AscW(a(i) & ChrW(&H4E00)) > 0 And AscW(a(i) & ChrW(&H4E00)) < 256 Then
+                mTxt.Caption = a(i): mTxt.AutoSize = True
+                m = mTxt.Width: mTxt.AutoSize = False
+                If m > big Then big = m
+            End If
+        Next i
+        mTxt.Caption = cap
+        ok = (big <= w)
+        If ok Then
+            mTxt.WordWrap = True: mTxt.Width = w: mTxt.AutoSize = True
+            ok = (mTxt.Height <= mLbl.Height + 1.5!)
+            mTxt.AutoSize = False
+        End If
+        If ok Or mTxt.Font.Size <= 6.5 Then Exit Do
+        mTxt.Font.Size = mTxt.Font.Size - 0.5!
+    Loop
+    On Error GoTo 0
+End Sub
+
 Private Sub LayoutCenteredText()
     On Error Resume Next
     If mLbl Is Nothing Or mTxt Is Nothing Then Exit Sub
@@ -256,6 +290,7 @@ Private Sub LayoutCenteredText()
     End If
     If innerW < 4 Then innerW = mLbl.Width
 
+    FitWords innerW
     mTxt.WordWrap = True
     mTxt.AutoSize = False
     mTxt.Width = innerW
@@ -329,6 +364,47 @@ Private Sub InitColors(ByVal role As Long)
     End Select
 End Sub
 
+Private Function IsOn() As Boolean
+    On Error Resume Next
+    If mMode = 3 Or mMode = 0 Then IsOn = mCmd.Enabled Else IsOn = mLbl.Enabled
+End Function
+
+' 窗体布局完成后调用：取得四周底色并正式上色
+Public Sub Repaint()
+    On Error Resume Next
+    If mBg Is Nothing Then mSurface = mHost.SurfaceBehind(mLbl) Else mSurface = mHost.SurfaceBehind(mBg)
+    mWasOn = IsOn()
+    ApplyNormal
+    On Error GoTo 0
+End Sub
+
+' 原控件的显示、可用状态或位置被代码改过时跟上
+Public Sub Sync()
+    On Error Resume Next
+    Dim src As Object, dx As Single, dy As Single
+    If mMode = 3 Then Set src = mCmd Else Set src = mLbl
+    If mMode = 2 Or mMode = 3 Then
+        If mBg.Visible <> src.Visible Then
+            mBg.Visible = src.Visible: mTxt.Visible = src.Visible
+            If mMode = 3 Then mLbl.Visible = src.Visible
+        End If
+        If mMode = 3 Then
+            If mLbl.Enabled <> src.Enabled Then mLbl.Enabled = src.Enabled
+        Else
+            dx = src.Left - mBg.Left: dy = src.Top - mBg.Top
+            If Abs(dx) > 0.5 Or Abs(dy) > 0.5 Then
+                mBg.Left = src.Left: mBg.Top = src.Top
+                mTxt.Left = mTxt.Left + dx: mTxt.Top = mTxt.Top + dy
+            End If
+        End If
+    End If
+    If IsOn() <> mWasOn Then
+        mWasOn = IsOn()
+        ApplyNormal
+    End If
+    On Error GoTo 0
+End Sub
+
 Public Sub ApplyNormal()
     On Error Resume Next
     mIsHovered = False
@@ -338,7 +414,7 @@ End Sub
 
 Private Sub ApplyHover()
     On Error Resume Next
-    If mIsHovered Then Exit Sub
+    If mIsHovered Or Not IsOn() Then Exit Sub
     mIsHovered = True
     If Not mHost Is Nothing Then mHost.SetActiveHover Me
     ApplyState mHoverBg, mHoverFg, mHoverBorder, mHoverBorderStyle
@@ -353,32 +429,21 @@ End Sub
 
 Private Sub ApplyState(ByVal bg As Long, ByVal fg As Long, ByVal bdr As Long, ByVal bdrStyle As Long)
     On Error Resume Next
+    If Not mHost Is Nothing Then If Not mHost.Ready Then Exit Sub
+    If bdrStyle <> fmBorderStyleSingle Then bdr = -1
+    If Not IsOn() Then
+        bg = ShibaDraw_Mix(mSurface, ShibaUI_FgColor(), 0.07!)
+        fg = ShibaDraw_Mix(mSurface, ShibaUI_FgColor(), 0.4!)
+        bdr = -1
+    End If
     Select Case mMode
         Case 2, 3
-            If Not mBg Is Nothing Then
-                mBg.BackColor = bg
-                mBg.BorderStyle = bdrStyle
-                If bdrStyle = fmBorderStyleSingle Then mBg.BorderColor = bdr
-            End If
-            If Not mTxt Is Nothing Then
-                Dim isDisabled As Boolean
-                If mMode = 3 And Not mCmd Is Nothing Then
-                    isDisabled = (Not mCmd.Enabled)
-                ElseIf Not mLbl Is Nothing Then
-                    isDisabled = (Not mLbl.Enabled)
-                End If
-                If isDisabled Then
-                    mTxt.ForeColor = ShibaUI_MutedColor()
-                Else
-                    mTxt.ForeColor = fg
-                End If
-            End If
+            If Not mBg Is Nothing Then ShibaDraw_Plate mBg, bg, bdr, mSurface, IIf(mBg.Height < 15, 3!, 4!)
+            If Not mTxt Is Nothing Then mTxt.ForeColor = fg
         Case 1
             If Not mLbl Is Nothing Then
-                mLbl.BackColor = bg
+                ShibaDraw_Plate mLbl, bg, bdr, mSurface, 4!
                 mLbl.ForeColor = fg
-                mLbl.BorderStyle = bdrStyle
-                If bdrStyle = fmBorderStyleSingle Then mLbl.BorderColor = bdr
             End If
         Case 0
             If Not mCmd Is Nothing Then
@@ -412,6 +477,16 @@ Private Sub mLbl_Click()
         End If
     End If
     On Error GoTo 0
+End Sub
+
+' 快速连点的第二下只有 DblClick 没有 Click，补上，否则连点会丢一半
+Private Sub mLbl_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
+    If mMode = 3 Then
+        mLbl_Click
+    Else
+        ApplyDown
+        ShibaUI_FireEvent mLbl, "Click"
+    End If
 End Sub
 
 Private Sub mLbl_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)

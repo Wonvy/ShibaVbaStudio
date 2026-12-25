@@ -23,6 +23,12 @@ pub const RUNTIME_ASSETS: &[RuntimeAsset] = &[
         source: include_str!("../../runtime_assets/mod_ShibaUI.bas"),
     },
     RuntimeAsset {
+        name: "mod_ShibaDraw",
+        kind: ComponentKind::Module,
+        group: "ui",
+        source: include_str!("../../runtime_assets/mod_ShibaDraw.bas"),
+    },
+    RuntimeAsset {
         name: "cls_ShibaFormHost",
         kind: ComponentKind::Class,
         group: "ui",
@@ -77,6 +83,24 @@ pub const RUNTIME_ASSETS: &[RuntimeAsset] = &[
         source: include_str!("../../runtime_assets/cls_ShibaToggle.cls"),
     },
     RuntimeAsset {
+        name: "cls_ShibaCheck",
+        kind: ComponentKind::Class,
+        group: "ui",
+        source: include_str!("../../runtime_assets/cls_ShibaCheck.cls"),
+    },
+    RuntimeAsset {
+        name: "cls_ShibaVBar",
+        kind: ComponentKind::Class,
+        group: "ui",
+        source: include_str!("../../runtime_assets/cls_ShibaVBar.cls"),
+    },
+    RuntimeAsset {
+        name: "cls_ShibaListBox",
+        kind: ComponentKind::Class,
+        group: "ui",
+        source: include_str!("../../runtime_assets/cls_ShibaListBox.cls"),
+    },
+    RuntimeAsset {
         name: "cls_ShibaSlider",
         kind: ComponentKind::Class,
         group: "slider",
@@ -123,6 +147,12 @@ pub const RUNTIME_ASSETS: &[RuntimeAsset] = &[
         kind: ComponentKind::Class,
         group: "listview",
         source: include_str!("../../runtime_assets/cls_ShibaListRow.cls"),
+    },
+    RuntimeAsset {
+        name: "cls_ShibaHdrSink",
+        kind: ComponentKind::Class,
+        group: "listview",
+        source: include_str!("../../runtime_assets/cls_ShibaHdrSink.cls"),
     },
     RuntimeAsset {
         name: "cls_ShibaListView",

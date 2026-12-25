@@ -93,23 +93,71 @@ Public Sub AttachMultiPage(ByVal mp As MSForms.MultiPage, ByVal host As cls_Shib
     Dim curX As Single
     curX = origL + 2!
     Dim i As Long, cap As String, tabW As Single
+    Dim tabScale As Single
+    tabScale = TabScaleFor(mp, origL, origW)
     For i = 0 To pageCnt - 1
         cap = Trim$(mp.Pages(i).Caption)
         If Len(cap) = 0 Then cap = "Page " & CStr(i + 1)
-        tabW = EstimateTabWidth(cap, 82!, 190!)
-        If curX + tabW > origL + origW - 2 Then
-            tabW = (origL + origW - 2) - curX
-            If tabW < 42 Then tabW = 42
-        End If
+        If tabScale < 1! Then tabW = EstimateTabWidth(cap, 40!, 190!) * tabScale Else tabW = EstimateTabWidth(cap, 82!, 190!)
         CreateTabButton ctrls, baseKey, i, False, curX, origT + 1!, tabW, MP_TAB_BAR_H - 2!, cap, mp.Visible
         curX = curX + tabW + 4!
     Next i
+
+    ' 4. 页面底色不跟随 MultiPage.BackColor，且原生控件会画浅色立体边：垫底板 + 四边遮线
+    PaintPageSurface mp, ctrls, baseKey
 
     SyncActiveState mp.Value
     Exit Sub
 
 failHandler:
     On Error GoTo 0
+End Sub
+
+Private Sub PaintPageSurface(ByVal mp As MSForms.MultiPage, ByVal ctrls As Object, ByVal baseKey As String)
+    On Error Resume Next
+    Dim i As Long, lb As MSForms.Label
+    For i = 0 To mp.Pages.Count - 1
+        Set lb = Nothing
+        Set lb = mp.Pages(i).Controls.Add("Forms.Label.1", "__sbmp_pg" & CStr(i) & "_" & baseKey, True)
+        If Not lb Is Nothing Then
+            lb.Caption = ""
+            lb.Left = -4: lb.Top = -4
+            lb.Width = mp.Width + 8: lb.Height = mp.Height + 8
+            FlatFill lb, ShibaUI_CardColor()
+            lb.ZOrder 1 ' fmZOrderBack
+            If Not mHost Is Nothing Then mHost.HookReset lb
+        End If
+    Next i
+    Dim l As Single, t As Single, w As Single, h As Single
+    Const E As Single = 2.25!
+    l = mp.Left: t = mp.Top: w = mp.Width: h = mp.Height
+    AddEdge ctrls, "__sbmp_e1_" & baseKey, l, t, w, E, mp.Visible
+    AddEdge ctrls, "__sbmp_e2_" & baseKey, l, t + h - E, w, E, mp.Visible
+    AddEdge ctrls, "__sbmp_e3_" & baseKey, l, t, E, h, mp.Visible
+    AddEdge ctrls, "__sbmp_e4_" & baseKey, l + w - E, t, E, h, mp.Visible
+    On Error GoTo 0
+End Sub
+
+Private Sub AddEdge(ByVal ctrls As Object, ByVal nm As String, ByVal l As Single, ByVal t As Single, ByVal w As Single, ByVal h As Single, ByVal vis As Boolean)
+    On Error Resume Next
+    ' MultiPage 有独立窗口，Label 盖不住它的边，必须用同样有窗口的 Frame
+    Dim lb As MSForms.Frame
+    Set lb = ctrls.Add("Forms.Frame.1", nm, True)
+    lb.Caption = ""
+    lb.SpecialEffect = fmSpecialEffectFlat
+    lb.BorderStyle = fmBorderStyleNone
+    lb.BackColor = ShibaUI_CardColor()
+    lb.Left = l: lb.Top = t: lb.Width = w: lb.Height = h
+    lb.Visible = vis
+    lb.ZOrder 0
+    On Error GoTo 0
+End Sub
+
+Private Sub FlatFill(ByVal lb As MSForms.Label, ByVal clr As Long)
+    lb.BackStyle = fmBackStyleOpaque
+    lb.SpecialEffect = fmSpecialEffectFlat
+    lb.BorderStyle = fmBorderStyleNone
+    lb.BackColor = clr
 End Sub
 
 Public Sub AttachTabStrip(ByVal ts As MSForms.TabStrip, ByVal host As cls_ShibaFormHost)
@@ -151,10 +199,10 @@ Public Sub AttachTabStrip(ByVal ts As MSForms.TabStrip, ByVal host As cls_ShibaF
         .Visible = vis
         .BackStyle = fmBackStyleOpaque
         .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleSingle
-        .BorderColor = ShibaUI_BorderColor()
+        .BorderStyle = fmBorderStyleNone
         .BackColor = ShibaUI_BarColor()
     End With
+    ShibaDraw_Plate mBarBg, ShibaUI_BarColor(), ShibaUI_BorderColor(), ShibaUI_SurfaceBehind(ts), 5!
 
     ' 2. 等宽分段扁平胶囊项
     Dim innerPad As Single, segW As Single, i As Long, cap As String
@@ -218,6 +266,11 @@ Private Sub CreateTabButton( _
         .TextAlign = fmTextAlignCenter
         .Font.Name = ShibaUI_FontName()
         .Font.Size = 9
+        ' 标签被压窄时同步缩小字号
+        Dim textW As Single
+        textW = EstimateTabWidth(cap, 1!, 9999!) - 24!
+        If textW > w - 4! And w > 8! Then .Font.Size = IIf(9! * (w - 4!) / textW < 6.5!, 6.5!, 9! * (w - 4!) / textW)
+        .WordWrap = False
     End With
 
     Dim ind As MSForms.Label
@@ -227,7 +280,7 @@ Private Sub CreateTabButton( _
         If isPill Then
             .Left = l + 8: .Top = t + h - 2!: .Width = IIf(w > 16, w - 16, w): .Height = 2!
         Else
-            .Left = l + 4: .Top = t + h - 1.5!: .Width = IIf(w > 8, w - 8, w): .Height = 2!
+            .Left = l + 4: .Top = t + h - 2.25!: .Width = IIf(w > 8, w - 8, w): .Height = 2.25!
         End If
         .Visible = False
         .BackStyle = fmBackStyleOpaque
@@ -328,3 +381,27 @@ Private Sub Class_Terminate()
     Set mHost = Nothing
     On Error GoTo 0
 End Sub
+
+' 可见宽度放不下全部标签时的压缩比例（MultiPage 可能比窗体还宽，以窗体内宽为准），1 表示不用压缩
+Private Function TabScaleFor(ByVal mp As MSForms.MultiPage, ByVal l As Single, ByVal w As Single) As Single
+    Dim i As Long, cap As String, full As Single, tight As Single, inner As Single, avail As Single, n As Long
+    TabScaleFor = 1!
+    avail = l + w
+    On Error Resume Next
+    inner = mp.Parent.InsideWidth
+    On Error GoTo 0
+    If inner > 40! And inner < avail Then avail = inner
+    avail = avail - l - 4!
+    For i = 0 To mp.Pages.Count - 1
+        If mp.Pages(i).Visible Then
+            cap = Trim$(mp.Pages(i).Caption)
+            If Len(cap) = 0 Then cap = "Page " & CStr(i + 1)
+            full = full + EstimateTabWidth(cap, 82!, 190!)
+            tight = tight + EstimateTabWidth(cap, 40!, 190!)
+            n = n + 1
+        End If
+    Next i
+    If n = 0 Or full + 4! * n <= avail Then Exit Function
+    TabScaleFor = (avail - 4! * n) / tight
+    If TabScaleFor > 0.999! Then TabScaleFor = 0.999!
+End Function

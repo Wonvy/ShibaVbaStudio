@@ -1,6 +1,15 @@
 Attribute VB_Name = "mod_ShibaUI"
 Option Explicit
 
+#If Mac Then
+#ElseIf VBA7 Then
+    Private Declare PtrSafe Function Shiba_AsyncKey Lib "user32" Alias "GetAsyncKeyState" (ByVal vKey As Long) As Integer
+    Private Declare PtrSafe Sub Shiba_Sleep Lib "kernel32" Alias "Sleep" (ByVal ms As Long)
+#Else
+    Private Declare Function Shiba_AsyncKey Lib "user32" Alias "GetAsyncKeyState" (ByVal vKey As Long) As Integer
+    Private Declare Sub Shiba_Sleep Lib "kernel32" Alias "Sleep" (ByVal ms As Long)
+#End If
+
 ' =============================================================================
 ' ShibaPPT 风格扁平窗体主题与悬停交互引擎（纯 MSForms，兼容 Windows & macOS）
 ' 配色基准：shibappt-ui tokens.css（浅灰底 #F4F4F6 + 卡片白 #FFFFFF + 小柴橙 #E39123）
@@ -81,6 +90,7 @@ Private Const CLR_OLD_SYS_BTNFACE As Long = &H8000000F    ' System ButtonFace
 
 ' 活跃窗体宿主注册表（供 UserForm_MouseMove 快速复位）
 Private mActiveHosts As Collection
+Private mLastSkinSync As Single
 
 ' =============================================================================
 ' 对外主入口：在 UserForm_Initialize 中调用 Set mShibaUI = ShibaUI_Attach(Me)
@@ -88,6 +98,8 @@ Private mActiveHosts As Collection
 Public Function ShibaUI_Attach(ByVal frm As Object) As cls_ShibaFormHost
     On Error Resume Next
     Dim host As cls_ShibaFormHost
+    ' 每次打开窗体都重新检测，切换 Office 主题后不必重启 PowerPoint
+    mHostThemeCached = False
     Set host = New cls_ShibaFormHost
     host.AttachForm frm
     RegisterHost frm, host
@@ -105,8 +117,121 @@ Public Sub ShibaUI_ResetHover(ByVal frm As Object)
     Dim host As cls_ShibaFormHost
     Set host = mActiveHosts(key)
     If Not host Is Nothing Then host.ResetHover
+    ' 顺带同步皮肤（限频），业务代码改了控件的显示状态后无需手动调用
+    If Abs(Timer - mLastSkinSync) > 0.5 Then
+        mLastSkinSync = Timer
+        ShibaUI_SyncSkins frm
+    End If
     On Error GoTo 0
 End Sub
+
+' 让自绘皮肤跟随原控件的 Visible / Enabled（以及 Label 按钮的位置）。
+' 业务代码在运行时改了这些属性后调用；鼠标划过窗体时也会自动同步。
+Public Sub ShibaUI_SyncSkins(ByVal frm As Object)
+    On Error Resume Next
+    If frm Is Nothing Then Exit Sub
+    Dim host As cls_ShibaFormHost
+    If mActiveHosts Is Nothing Then Exit Sub
+    Set host = mActiveHosts(GetFormKey(frm))
+    If Not host Is Nothing Then host.SyncAll
+    On Error GoTo 0
+End Sub
+
+' 窗体激活时：外观跟上初始化代码改过的内容，并立刻整窗画好，避免先闪出原生控件
+Public Sub ShibaUI_FirstPaint(ByVal frm As Object)
+    On Error Resume Next
+    ShibaUI_SyncSkins frm
+    frm.Repaint
+    On Error GoTo 0
+End Sub
+
+' 控件所在位置实际看到的底色：容器底色，或盖在容器上的不透明底板。圆角四周要用它填。
+' cache 由窗体管理器传入，避免每个控件都把同容器的控件扫一遍
+Public Function ShibaUI_SurfaceBehind(ByVal ctl As Object, Optional ByVal cache As Collection = Nothing) As Long
+    On Error Resume Next
+    Dim p As Object, x As Object, cx As Single, cy As Single, plates As Collection, k As String
+    ShibaUI_SurfaceBehind = ShibaUI_BgColor()
+    Set p = ctl.Parent
+    If p Is Nothing Then Exit Function
+    If TypeName(p) = "Page" Then ShibaUI_SurfaceBehind = ShibaUI_CardColor() Else ShibaUI_SurfaceBehind = p.BackColor
+    k = CStr(ObjPtr(p))
+    If Not cache Is Nothing Then Set plates = cache(k)
+    If plates Is Nothing Then
+        Set plates = New Collection
+        For Each x In p.Controls
+            If TypeName(x) = "Label" Or TypeName(x) = "Image" Then
+                If x.BackStyle = fmBackStyleOpaque And Left$(x.Name, 4) <> "__sb" And Left$(x.Name, 2) <> "sh" Then
+                    If x.Parent Is p Then plates.Add x
+                End If
+            End If
+        Next x
+        If Not cache Is Nothing Then cache.Add plates, k
+    End If
+    cx = ctl.Left + IIf(ctl.Width > 12, 5!, ctl.Width / 2!)
+    cy = ctl.Top + ctl.Height / 2!
+    For Each x In plates
+        If Not x Is ctl Then
+            If x.Visible And x.Left <= cx And x.Left + x.Width > cx And x.Top <= cy And x.Top + x.Height > cy Then
+                If x.Width * x.Height > ctl.Width * ctl.Height Then ShibaUI_SurfaceBehind = x.BackColor
+            End If
+        End If
+    Next x
+    On Error GoTo 0
+End Function
+
+' 自绘控件替原生控件触发事件。用代码改 Value 只会引发 Change，SpinUp / SpinDown / Scroll
+' 不会触发；MSForms 的 Label 快速连点时第二下也只有 DblClick 没有 Click。
+' 构建时会在窗体里织入 ShibaUI_RaiseEvent，由它调用窗体自己的事件过程。
+Public Sub ShibaUI_FireEvent(ByVal ctl As Object, ByVal evt As String)
+    Dim f As Object, ok As Boolean, nm As String
+    Set f = ShibaUI_HostForm(ctl)
+    If f Is Nothing Then Exit Sub
+    On Error Resume Next
+    nm = ctl.Name
+    ok = f.ShibaUI_RaiseEvent("") ' 旧版构建的窗体没有这个过程
+    On Error GoTo 0
+    If ok Then f.ShibaUI_RaiseEvent nm & "_" & evt
+End Sub
+
+' 控件所在的窗体（穿过 Frame / Page / MultiPage）
+Public Function ShibaUI_HostForm(ByVal ctl As Object) As Object
+    On Error Resume Next
+    Dim p As Object, f As Object
+    Set p = ctl.Parent
+    Do While TypeName(p) = "Frame" Or TypeName(p) = "Page" Or TypeName(p) = "MultiPage"
+        Set p = p.Parent
+    Loop
+    If p Is Nothing Then Exit Function
+    For Each f In VBA.UserForms
+        If f Is p Then Set ShibaUI_HostForm = f: Exit Function
+    Next f
+    Set ShibaUI_HostForm = p
+End Function
+
+' 等待 secs 秒：鼠标左键一直按着返回 True，中途松开返回 False
+Public Function ShibaUI_HoldWait(ByVal secs As Single) As Boolean
+    #If Mac Then
+        Exit Function
+    #Else
+        Dim t As Single
+        t = Timer
+        Do
+            DoEvents
+            If Not ShibaUI_MouseHeld() Then Exit Function
+            If Timer - t >= secs Or Timer < t Then Exit Do
+            Shiba_Sleep 8
+        Loop
+        ShibaUI_HoldWait = True
+    #End If
+End Function
+
+Private Function ShibaUI_MouseHeld() As Boolean
+    #If Mac Then
+    #Else
+        ' 左右键互换时系统报告的是物理键，两个都查
+        ShibaUI_MouseHeld = (Shiba_AsyncKey(1) < 0) Or (Shiba_AsyncKey(2) < 0)
+    #End If
+End Function
 
 ' 注销已关闭窗体（由 cls_ShibaFormHost.Class_Terminate 自动调用）
 Public Sub ShibaUI_UnregisterKey(ByVal key As String)
@@ -349,6 +474,28 @@ End Function
 
 Public Function ShibaUI_AccentTextColor() As Long
     If ShibaUI_IsDark() Then ShibaUI_AccentTextColor = CLR_DARK_ACCENT_TEXT Else ShibaUI_AccentTextColor = CLR_PRIMARY_TEXT
+End Function
+
+' 是否为接近白色的中性浅灰（各通道 >= 224 且彼此接近）；系统颜色返回 False
+Public Function ShibaUI_IsLightNeutral(ByVal clr As Long) As Boolean
+    Dim r As Long, g As Long, b As Long
+    If clr < 0 Then Exit Function
+    r = clr And &HFF&: g = (clr \ &H100&) And &HFF&: b = (clr \ &H10000) And &HFF&
+    ShibaUI_IsLightNeutral = (r >= 224 And g >= 224 And b >= 224 And Abs(r - g) <= 10 And Abs(g - b) <= 10 And Abs(r - b) <= 10)
+End Function
+
+' 业务代码写死的文字颜色在深色主题下的适配：黑 / 深灰改为主文字色，纯红改为柔和红，其余保持
+Public Function ShibaUI_AdaptTextColor(ByVal clr As Long) As Long
+    ShibaUI_AdaptTextColor = clr
+    If clr <= 0 Then
+        ShibaUI_AdaptTextColor = ShibaUI_FgColor()
+    ElseIf ShibaUI_IsDark() Then
+        If clr = vbRed Then
+            ShibaUI_AdaptTextColor = CLR_DARK_DANGER_FG
+        ElseIf ShibaUI_IsDarkSurface(clr) Then
+            ShibaUI_AdaptTextColor = ShibaUI_FgColor()
+        End If
+    End If
 End Function
 
 Public Function ShibaUI_DangerFgColor() As Long

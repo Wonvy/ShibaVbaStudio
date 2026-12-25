@@ -33,8 +33,10 @@ Private mEnabled As Boolean
 Private mDragging As Boolean
 Private mHovered As Boolean
 Private mReady As Boolean
+Private mFillW As Single
+Private mGrab As Single ' 按下时鼠标距滑块中心的偏移，拖动时不跳动
 
-Private Const THUMB_W As Single = 10
+Private Const THUMB_W As Single = 12
 Private Const TRACK_H As Single = 3
 
 Private Sub Class_Initialize()
@@ -76,10 +78,7 @@ Public Sub Attach(ByVal hostFrame As MSForms.Frame, _
 
     ' 配置宿主 Frame 为无边框透明感容器，贴合父级底色
     Dim bgClr As Long
-    bgClr = ShibaUI_BgColor()
-    If Not hostFrame.Parent Is Nothing Then
-        bgClr = hostFrame.Parent.BackColor
-    End If
+    bgClr = ShibaUI_SurfaceBehind(hostFrame)
 
     With mHost
         .Caption = ""
@@ -283,9 +282,17 @@ Public Sub Redraw()
     Dim fillW As Single
     fillW = CSng(trackW * ratio)
 
-    mTrack.Move padX, trackTop, trackW, TRACK_H
-    mFill.Move padX, trackTop, fillW, TRACK_H
-    mThumb.Move padX + fillW - (THUMB_W / 2), thumbTop, THUMB_W, thumbH
+    mFillW = fillW
+    If ShibaDraw_Ready() Then
+        ' 轨道、进度和滑块画在同一张图里，滑块只是一个透明热区
+        mTrack.Move 0, 0, mHost.Width, mHost.Height
+        mFill.Visible = False
+        mThumb.Move padX + fillW - (THUMB_W / 2), 0, THUMB_W, mHost.Height
+    Else
+        mTrack.Move padX, trackTop, trackW, TRACK_H
+        mFill.Move padX, trackTop, fillW, TRACK_H
+        mThumb.Move padX + fillW - (THUMB_W / 2), thumbTop, THUMB_W, thumbH
+    End If
 
     ApplyVisualColors
     On Error GoTo 0
@@ -294,6 +301,7 @@ End Sub
 Private Sub ApplyVisualColors()
     On Error Resume Next
     If Not mReady Then Exit Sub
+    If ShibaDraw_Ready() Then PaintAll: Exit Sub
     If Not mEnabled Then
         mTrack.BackColor = ShibaUI_TrackColor()
         mFill.BackColor = ShibaUI_BorderColor()
@@ -315,6 +323,34 @@ Private Sub ApplyVisualColors()
         mThumb.BackColor = CLR_PRIMARY
         mThumb.BorderColor = ShibaUI_CardColor()
     End If
+    On Error GoTo 0
+End Sub
+
+Private Sub PaintAll()
+    On Error Resume Next
+    Dim w As Single, h As Single, r As Single, cy As Single, cx As Single, bg As Long, c As Long
+    w = mHost.Width: h = mHost.Height: bg = mHost.BackColor
+    cy = CLng(h / ShibaDraw_Px() / 2!) * ShibaDraw_Px()
+    r = 6!
+    If r > h / 2! Then r = h / 2!
+    cx = THUMB_W / 2! + mFillW
+    If Not mEnabled Then
+        c = ShibaDraw_Mix(bg, ShibaUI_FgColor(), 0.28!)
+    ElseIf mDragging Then
+        c = CLR_PRIMARY_DOWN
+    ElseIf mHovered Then
+        c = CLR_PRIMARY_HOVER
+    Else
+        c = CLR_PRIMARY
+    End If
+    If Not ShibaDraw_Begin("", w, h, bg) Then Exit Sub
+    ShibaDraw_Box 0.75!, cy - TRACK_H / 2!, w - 1.5!, TRACK_H, 99, ShibaDraw_Mix(bg, ShibaUI_FgColor(), 0.13!)
+    If mFillW > 0 Then ShibaDraw_Box 0.75!, cy - TRACK_H / 2!, cx, TRACK_H, 99, IIf(mEnabled, CLR_PRIMARY, c)
+    ShibaDraw_Dot cx, cy, r, c
+    ShibaDraw_Dot cx, cy, r * IIf(mEnabled And (mHovered Or mDragging), 0.42!, 0.58!), IIf(mEnabled, CLR_WHITE, bg)
+    mThumb.BackStyle = fmBackStyleTransparent
+    mThumb.BorderStyle = fmBorderStyleNone
+    ShibaDraw_Show mTrack, bg
     On Error GoTo 0
 End Sub
 
@@ -426,6 +462,8 @@ End Sub
 Private Sub mThumb_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     If Button = 1 And mEnabled Then
         mDragging = True
+        mGrab = X - THUMB_W / 2
+        If Abs(mGrab) > THUMB_W Then mGrab = 0 ' 个别情况下首次按下的坐标不可靠
         ApplyVisualColors
     End If
 End Sub
@@ -436,16 +474,23 @@ Private Sub mThumb_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, By
         ApplyVisualColors
     End If
     If mDragging And (Button And 1) <> 0 Then
-        UpdateFromHostX mThumb.Left + X, False
+        UpdateFromHostX mThumb.Left + X - mGrab, False
     ElseIf mDragging And (Button And 1) = 0 Then
         mDragging = False
         ApplyVisualColors
     End If
 End Sub
 Private Sub mThumb_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+    Dim wasDrag As Boolean
+    wasDrag = mDragging
     mDragging = False
     ApplyVisualColors
-    RaiseEvent Click
+    If wasDrag And mEnabled Then RaiseEvent Click
+End Sub
+
+' 快速连点的第二下没有 MouseDown，补上才能接着拖
+Private Sub mThumb_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
+    mThumb_MouseDown 1, 0, THUMB_W / 2, 0
 End Sub
 
 Public Sub ResetHover()

@@ -271,8 +271,11 @@ pub struct FormWidgetUsage {
     pub need_listview: bool,
     pub need_progressbar: bool,
     pub need_switch: bool,
+    pub before_attach: Option<String>,
     pub decls: Vec<String>,
     pub inits: Vec<String>,
+    /// `(control, event)` pairs the self-drawn skins must raise on behalf of the native control.
+    pub events: Vec<(String, &'static str)>,
 }
 
 /// Analyzes a `UserFormLayout` and computes the exact `WithEvents` declarations and `UserForm_Initialize`
@@ -283,6 +286,7 @@ pub fn analyze_form_widgets(
 ) -> FormWidgetUsage {
     let mut usage = FormWidgetUsage {
         need_ui: runtime_cfg.flat_ui,
+        before_attach: runtime_cfg.before_attach.clone(),
         ..Default::default()
     };
 
@@ -358,7 +362,14 @@ pub fn analyze_form_widgets(
                 }
                 "ShibaFlatButton" => {
                     u.need_ui = true;
+                    u.events.push((c.name.clone(), "Click"));
                 }
+                "SpinButton" => {
+                    u.events.push((c.name.clone(), "SpinUp"));
+                    u.events.push((c.name.clone(), "SpinDown"));
+                }
+                "ScrollBar" => u.events.push((c.name.clone(), "Scroll")),
+                "ListBox" => u.events.push((c.name.clone(), "DblClick")),
                 _ => {}
             }
             walk(&c.children, u);
@@ -407,6 +418,9 @@ pub fn weave_form_widget_bindings(code: &str, usage: &FormWidgetUsage) -> String
     // 2. Insert missing initialization calls inside UserForm_Initialize
     let mut inits_to_add = Vec::new();
     if usage.need_ui && !has_code_token(&out, "ShibaUI_Attach") {
+        if let Some(hook) = &usage.before_attach {
+            inits_to_add.push(format!("    {} Me ' [ShibaIDE]", hook));
+        }
         inits_to_add.push("    Set mShibaUI = ShibaUI_Attach(Me) ' [ShibaIDE]".to_string());
     }
     for init_line in &usage.inits {
@@ -444,6 +458,48 @@ pub fn weave_form_widget_bindings(code: &str, usage: &FormWidgetUsage) -> String
             out.push_str(
                 "\n\nPrivate Sub UserForm_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)\n    ShibaUI_ResetHover Me ' [ShibaIDE]\nEnd Sub\n",
             );
+        }
+    }
+
+    // 3b. Code after `ShibaUI_Attach` (filling lists, disabling controls) runs before the first display:
+    //     let the skins catch up when the form is activated.
+    if usage.need_ui && !has_code_token(&out, "ShibaUI_FirstPaint Me ' [ShibaIDE]") {
+        let act_re = Regex::new(r"(?im)(^\s*(?:Private|Public)?\s*Sub\s+UserForm_Activate\s*\([^\n]*\))").unwrap();
+        if act_re.is_match(&out) {
+            out = act_re
+                .replace(&out, "$1\n    ShibaUI_FirstPaint Me ' [ShibaIDE]")
+                .into_owned();
+        } else {
+            out.push_str("\n\nPrivate Sub UserForm_Activate()\n    ShibaUI_FirstPaint Me ' [ShibaIDE]\nEnd Sub\n");
+        }
+    }
+
+    // 4. Event forwarder: setting `Value` from code never raises SpinUp / SpinDown / Scroll, and a rapid
+    //    second click on a Label only raises DblClick, so the skins call the form's own handlers through this.
+    if usage.need_ui && !out.contains("ShibaUI_RaiseEvent") {
+        let mut arms = String::new();
+        for (ctrl, evt) in &usage.events {
+            let re = Regex::new(&format!(
+                r"(?im)^\s*(?:Private\s+|Public\s+)?Sub\s+({}_{})\s*\({}\)",
+                regex::escape(ctrl),
+                evt,
+                if *evt == "DblClick" { r"[^)\n]+" } else { r"\s*" }
+            ))
+            .unwrap();
+            if let Some(m) = re.captures(&out) {
+                arms.push_str(&format!(
+                    "        Case \"{}\": {}{} ' [ShibaIDE]\n",
+                    m[1].to_lowercase(),
+                    &m[1],
+                    if *evt == "DblClick" { " Nothing" } else { "" }
+                ));
+            }
+        }
+        if !arms.is_empty() {
+            out.push_str(&format!(
+                "\n\nPublic Function ShibaUI_RaiseEvent(ByVal evt As String) As Boolean ' [ShibaIDE]\n    ShibaUI_RaiseEvent = True ' [ShibaIDE]\n    Select Case LCase$(evt) ' [ShibaIDE]\n{}    End Select ' [ShibaIDE]\nEnd Function ' [ShibaIDE]\n",
+                arms
+            ));
         }
     }
 

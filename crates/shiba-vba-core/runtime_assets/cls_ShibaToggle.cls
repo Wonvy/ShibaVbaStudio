@@ -21,6 +21,8 @@ Private mBg As MSForms.Label
 Private mTxt As MSForms.Label
 Private mHost As cls_ShibaFormHost
 Private mHovered As Boolean
+Private mSurface As Long
+Private mWasOn As Boolean
 
 Public Sub Attach(ByVal tgl As MSForms.ToggleButton, ByVal host As cls_ShibaFormHost)
     On Error GoTo failHandler
@@ -41,10 +43,10 @@ Public Sub Attach(ByVal tgl As MSForms.ToggleButton, ByVal host As cls_ShibaForm
     With mBg
         .Caption = ""
         .Left = l: .Top = t: .Width = w: .Height = h
-        .Visible = vis: .Enabled = ena
+        .Visible = vis
         .BackStyle = fmBackStyleOpaque
         .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleSingle
+        .BorderStyle = fmBorderStyleNone
     End With
 
     ' 2. 垂直居中文字层
@@ -54,7 +56,7 @@ Public Sub Attach(ByVal tgl As MSForms.ToggleButton, ByVal host As cls_ShibaForm
     With mTxt
         .Caption = tgl.Caption
         .Left = l + 4: .Top = t + (h - txtH) / 2!: .Width = IIf(w > 8, w - 8, w): .Height = txtH
-        .Visible = vis: .Enabled = ena
+        .Visible = vis
         .BackStyle = fmBackStyleTransparent
         .SpecialEffect = fmSpecialEffectFlat
         .BorderStyle = fmBorderStyleNone
@@ -75,11 +77,35 @@ Public Sub Attach(ByVal tgl As MSForms.ToggleButton, ByVal host As cls_ShibaForm
         If Len(tgl.ControlTipText) > 0 Then .ControlTipText = tgl.ControlTipText
     End With
 
-    tgl.Visible = False
+    ' 原生控件移到可视区外而不是隐藏：业务代码之后改 Visible / Enabled 时，
+    ' ShibaUI_SyncSkins 才能据此同步自绘皮肤，原生 3D 控件也不会冒出来
+    tgl.TabStop = False
+    tgl.Left = -2000
     SyncVisual
     Exit Sub
 
 failHandler:
+    On Error GoTo 0
+End Sub
+
+Public Sub Repaint()
+    On Error Resume Next
+    mSurface = mHost.SurfaceBehind(mBg)
+    mWasOn = mToggle.Enabled
+    SyncVisual
+    On Error GoTo 0
+End Sub
+
+Public Sub Sync()
+    On Error Resume Next
+    If mBg.Visible <> mToggle.Visible Then
+        mBg.Visible = mToggle.Visible: mTxt.Visible = mToggle.Visible: mHit.Visible = mToggle.Visible
+    End If
+    If mToggle.Enabled <> mWasOn Then
+        mWasOn = mToggle.Enabled
+        mHit.Enabled = mWasOn
+        SyncVisual
+    End If
     On Error GoTo 0
 End Sub
 
@@ -91,26 +117,24 @@ End Sub
 Private Sub SyncVisual()
     On Error Resume Next
     If mToggle Is Nothing Or mBg Is Nothing Or mTxt Is Nothing Then Exit Sub
-    Dim isOn As Boolean
-    isOn = CBool(mToggle.Value)
+    If Not mHost Is Nothing Then If Not mHost.Ready Then Exit Sub
+    Dim isOn As Boolean, bg As Long, bdr As Long, fg As Long
+    isOn = IsPressed()
     mTxt.Caption = mToggle.Caption
-
-    If isOn Then
-        mBg.BackColor = IIf(mHovered, ShibaUI_SecDownColor(), ShibaUI_SecHoverColor())
-        mBg.BorderColor = CLR_PRIMARY
-        mTxt.ForeColor = ShibaUI_AccentTextColor()
-        mTxt.Font.Bold = True
+    bg = ShibaUI_CardColor(): bdr = ShibaUI_BorderColor(): fg = ShibaUI_FgColor()
+    If Not mToggle.Enabled Then
+        bg = ShibaDraw_Mix(mSurface, fg, IIf(isOn, 0.14!, 0.07!)): bdr = -1: fg = ShibaDraw_Mix(mSurface, fg, 0.4!)
+    ElseIf isOn Then
+        bg = IIf(mHovered, ShibaUI_SecDownColor(), ShibaUI_SecHoverColor())
+        bdr = CLR_PRIMARY
+        fg = ShibaUI_AccentTextColor()
     ElseIf mHovered Then
-        mBg.BackColor = ShibaUI_SecHoverColor()
-        mBg.BorderColor = CLR_PRIMARY
-        mTxt.ForeColor = ShibaUI_FgColor()
-        mTxt.Font.Bold = False
-    Else
-        mBg.BackColor = ShibaUI_CardColor()
-        mBg.BorderColor = ShibaUI_BorderColor()
-        mTxt.ForeColor = ShibaUI_FgColor()
-        mTxt.Font.Bold = False
+        bg = ShibaUI_SecHoverColor()
+        bdr = CLR_PRIMARY
     End If
+    ShibaDraw_Plate mBg, bg, bdr, mSurface
+    mTxt.ForeColor = fg
+    mTxt.Font.Bold = isOn
     On Error GoTo 0
 End Sub
 
@@ -118,10 +142,21 @@ Private Sub mHit_Click()
     On Error Resume Next
     If mToggle Is Nothing Then Exit Sub
     If Not mToggle.Enabled Then Exit Sub
-    mToggle.Value = Not CBool(mToggle.Value)
+    mToggle.Value = Not IsPressed()
     SyncVisual
     On Error GoTo 0
 End Sub
+
+' 快速连点的第二下只有 DblClick
+Private Sub mHit_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
+    mHit_Click
+End Sub
+
+' 没有设过初值时 Value 是 Null，按未按下处理
+Private Function IsPressed() As Boolean
+    If IsNull(mToggle.Value) Then Exit Function
+    IsPressed = CBool(mToggle.Value)
+End Function
 
 Private Sub mHit_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     If Not mHovered Then
@@ -133,7 +168,7 @@ End Sub
 
 Private Sub mHit_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     If Button = 1 And Not mBg Is Nothing Then
-        mBg.BackColor = ShibaUI_SecDownColor()
+        ShibaDraw_Plate mBg, ShibaUI_SecDownColor(), CLR_PRIMARY, mSurface
     End If
 End Sub
 

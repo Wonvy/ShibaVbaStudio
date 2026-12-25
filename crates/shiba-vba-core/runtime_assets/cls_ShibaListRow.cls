@@ -20,6 +20,7 @@ Private mRowBg As MSForms.Label
 Private mRowDiv As MSForms.Label
 Private mChkGlyph As MSForms.Label
 Private mCells As Collection       ' Collection of MSForms.Label
+Private mCellColors() As Long
 Private mOwner As Object           ' cls_ShibaListView
 Private mSlotIndex As Long         ' 0-based visible slot index
 Private mDataIndex As Long         ' 1-based mItems index (0 = empty)
@@ -56,7 +57,7 @@ Public Sub InitSlot( _
         .BorderStyle = fmBorderStyleNone
         .BackStyle = fmBackStyleOpaque
         .BackColor = ShibaUI_CardColor()
-        .Move 0, topY, rowW, rowH
+        .Move 3, topY, rowW - 3, rowH - 0.75!
     End With
 
     ' 2. 极细 1px 底部行分割线
@@ -67,19 +68,19 @@ Public Sub InitSlot( _
         .BorderStyle = fmBorderStyleNone
         .BackStyle = fmBackStyleOpaque
         .BackColor = ShibaUI_RowDividerColor()
-        .Move 0, topY + rowH - 0.75!, rowW, 0.75!
+        .Move 6, topY + rowH - 0.75!, rowW - 9, 0.75!
     End With
 
     ' 3. 现代扁平复选框字符（☑ / ☐）
     Dim txtTop As Single, txtH As Single
     txtH = 13!
     If txtH > rowH - 2 Then txtH = rowH - 2
-    txtTop = topY + (rowH - txtH) / 2!
+    txtTop = ShibaDraw_Snap(topY + (rowH - txtH) / 2!)
 
     If mShowChk Then
         Set mChkGlyph = host.Controls.Add("Forms.Label.1", k & "ck", True)
         With mChkGlyph
-            .Caption = ChrW(&H2610) ' ☐
+            .Caption = ""
             .SpecialEffect = fmSpecialEffectFlat
             .BorderStyle = fmBorderStyleNone
             .BackStyle = fmBackStyleTransparent
@@ -87,7 +88,7 @@ Public Sub InitSlot( _
             .ForeColor = ShibaUI_MutedColor()
             .Font.Name = ShibaUI_FontName()
             .Font.Size = 10
-            .Move 2, topY + (rowH - 14!) / 2!, 16, 14
+            .Move 7.5!, ShibaDraw_Snap(topY + (rowH - 11.25!) / 2!), 10.5!, 10.5!
         End With
     End If
 
@@ -104,7 +105,7 @@ Public Sub InitSlot( _
                 .WordWrap = False
                 .ForeColor = ShibaUI_FgColor()
                 .Font.Name = ShibaUI_FontName()
-                .Font.Size = 8.5
+                .Font.Size = 9 ' 整像素字号，否则各行字大小会忽大忽小
                 .Move CSng(colLefts(i)), txtTop, CSng(colWidths(i)), txtH
             End With
             mCells.Add cell
@@ -113,7 +114,7 @@ Public Sub InitSlot( _
 
     ' 5. 顶层透明交互热区（左侧复选框独立热区 + 整行热区）
     Dim hitLeft As Single
-    hitLeft = IIf(mShowChk, 20!, 0!)
+    hitLeft = IIf(mShowChk, 21!, 0!)
     Set mHit = host.Controls.Add("Forms.Label.1", k & "ht", True)
     With mHit
         .Caption = ""
@@ -154,23 +155,16 @@ Public Sub BindItem(ByVal dataIdx As Long, ByVal li As cls_ShibaListItem, ByVal 
     mIsChecked = li.Checked
     SetVisible True
 
-    If mShowChk And Not mChkGlyph Is Nothing Then
-        If mIsChecked Then
-            mChkGlyph.Caption = ChrW(&H2611) ' ☑
-            mChkGlyph.ForeColor = CLR_PRIMARY
-        Else
-            mChkGlyph.Caption = ChrW(&H2610) ' ☐
-            mChkGlyph.ForeColor = ShibaUI_MutedColor()
-        End If
-    End If
-
     Dim i As Long, cell As MSForms.Label
+    ReDim mCellColors(1 To mCells.Count + 1)   ' 条目 / 子项各自的 ForeColor（0 = 未设置）
     For i = 1 To mCells.Count
         Set cell = mCells(i)
         If i = 1 Then
             cell.Caption = li.Text
+            mCellColors(i) = li.ForeColor
         Else
             cell.Caption = li.SubItems(i - 1)
+            If i - 1 <= li.ListSubItems.Count Then mCellColors(i) = li.ListSubItems(i - 1).ForeColor
         End If
     Next i
 
@@ -209,24 +203,30 @@ Private Sub ApplyVisual()
     ElseIf mIsHovered Then
         bg = ShibaUI_RowHoverColor()
         fg = ShibaUI_FgColor()
-    ElseIf (mDataIndex Mod 2) = 0 Then
-        bg = ShibaUI_ZebraColor()          ' 极微弱隔行斑马纹（亮/暗自适应）
-        fg = ShibaUI_FgColor()
     Else
         bg = ShibaUI_CardColor()
         fg = ShibaUI_FgColor()
     End If
 
-    mRowBg.BackColor = bg
+    If bg = ShibaUI_CardColor() Then
+        Set mRowBg.Picture = Nothing
+        mRowBg.BackColor = bg
+    Else
+        ShibaDraw_Plate mRowBg, bg, -1, ShibaUI_CardColor(), 3!
+    End If
+    If mShowChk And Not mChkGlyph Is Nothing Then ShibaDraw_Mark mChkGlyph, False, mIsChecked, True, mIsHovered, bg
     Dim i As Long, cell As MSForms.Label
     For i = 1 To mCells.Count
         Set cell = mCells(i)
-        If i = 1 And Not mIsSelected Then
+        If Not mIsSelected And mCellColors(i) <> 0 Then
+            cell.ForeColor = ShibaUI_AdaptTextColor(mCellColors(i))
+        ElseIf i = 1 And Not mIsSelected Then
             cell.ForeColor = ShibaUI_MutedColor()
         Else
             cell.ForeColor = fg
         End If
-        cell.Font.Bold = (mIsSelected And i <= 2)
+        ' 只在需要变化时赋值：给雅黑字体重复赋 Bold 会改变字重
+        If cell.Font.Bold <> (mIsSelected And i <= 2) Then cell.Font.Bold = (mIsSelected And i <= 2)
     Next i
     On Error GoTo 0
 End Sub
@@ -235,6 +235,10 @@ Private Sub mChkHit_Click()
     If mDataIndex > 0 And Not mOwner Is Nothing Then
         mOwner.OnRowCheckboxClicked mDataIndex
     End If
+End Sub
+
+Private Sub mChkHit_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
+    mChkHit_Click ' 快速连点的第二下只有 DblClick
 End Sub
 
 Private Sub mHit_Click()

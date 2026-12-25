@@ -818,6 +818,12 @@ fn serialize_morph_data(ctrl: &FormControl, display_style: u8) -> Vec<u8> {
 
     // bit 0: VariousPropertyBits (base 0x2C80_481B matches MSForms MorphData defaults)
     let mut bits: u32 = 0x0000_0011;
+    // ComboBox (3) / ListBox (2): keep the MSForms defaults fIntegralHeight (0x800), fSelectionMargin,
+    // fAutoWordSelect and fHideSelection. Without fIntegralHeight the drop-down list of a ComboBox
+    // opens only one row high no matter what ListRows says, and it cannot be repaired at run time.
+    if display_style == 2 || display_style == 3 {
+        bits |= 0x2C00_0800;
+    }
     if ctrl.enabled {
         bits |= 0x0000_0002;
     }
@@ -1170,7 +1176,9 @@ fn serialize_text_props(
     data.write_u32(name_flag);
 
     // bit 1: FontEffects
-    let mut eff = 0u32;
+    // fAutoColor (CFE_AUTOCOLOR): 必须置位，否则 MSForms 把文字颜色锁定为加载时的 ForeColor，
+    // 运行时再改 ForeColor（暗色主题、悬停变色）界面不会变化
+    let mut eff = 0x4000_0000u32;
     if bold { eff |= 0x01; }
     if italic { eff |= 0x02; }
     if underline { eff |= 0x04; }

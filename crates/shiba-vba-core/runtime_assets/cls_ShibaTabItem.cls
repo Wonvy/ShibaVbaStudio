@@ -57,52 +57,26 @@ End Sub
 
 Private Sub ApplyState()
     On Error Resume Next
-    If mIsPill Then
-        ' 分段胶囊风格（用于 TabStrip）
-        If mActive Then
-            mBg.BackStyle = fmBackStyleOpaque
-            mBg.BackColor = ShibaUI_CardColor()
-            mBg.BorderStyle = fmBorderStyleSingle
-            mBg.BorderColor = ShibaUI_BorderColor()
-            mTxt.ForeColor = ShibaUI_AccentTextColor()
-            mTxt.Font.Bold = True
-            If Not mIndicator Is Nothing Then mIndicator.Visible = True
-        ElseIf mHovered Then
-            mBg.BackStyle = fmBackStyleOpaque
-            mBg.BackColor = ShibaUI_SecHoverColor()
-            mBg.BorderStyle = fmBorderStyleNone
-            mTxt.ForeColor = ShibaUI_FgColor()
-            mTxt.Font.Bold = False
-            If Not mIndicator Is Nothing Then mIndicator.Visible = False
-        Else
-            mBg.BackStyle = fmBackStyleTransparent
-            mBg.BorderStyle = fmBorderStyleNone
-            mTxt.ForeColor = ShibaUI_MutedColor()
-            mTxt.Font.Bold = False
-            If Not mIndicator Is Nothing Then mIndicator.Visible = False
-        End If
+    Dim bar As Long
+    bar = IIf(mIsPill, ShibaUI_BarColor(), ShibaUI_BgColor())
+    If mIsPill And mActive Then
+        ShibaDraw_Plate mBg, ShibaUI_CardColor(), ShibaUI_BorderColor(), bar, 3.5!
+    ElseIf mHovered And Not mActive Then
+        ShibaDraw_Plate mBg, ShibaDraw_Mix(bar, ShibaUI_FgColor(), 0.06!), -1, bar, 4!
     Else
-        ' 现代网页下划线风格（用于 MultiPage）
-        If mActive Then
-            mBg.BackStyle = fmBackStyleTransparent
-            mTxt.ForeColor = ShibaUI_AccentTextColor()
-            mTxt.Font.Bold = True
-            If Not mIndicator Is Nothing Then
-                mIndicator.Visible = True
-                mIndicator.BackColor = CLR_PRIMARY
-            End If
-        ElseIf mHovered Then
-            mBg.BackStyle = fmBackStyleOpaque
-            mBg.BackColor = ShibaUI_BarColor()
-            mTxt.ForeColor = ShibaUI_FgColor()
-            mTxt.Font.Bold = False
-            If Not mIndicator Is Nothing Then mIndicator.Visible = False
-        Else
-            mBg.BackStyle = fmBackStyleTransparent
-            mTxt.ForeColor = ShibaUI_MutedColor()
-            mTxt.Font.Bold = False
-            If Not mIndicator Is Nothing Then mIndicator.Visible = False
-        End If
+        ShibaDraw_Clear mBg
+    End If
+    If mActive Then
+        mTxt.ForeColor = ShibaUI_AccentTextColor()
+    ElseIf mHovered Then
+        mTxt.ForeColor = ShibaUI_FgColor()
+    Else
+        mTxt.ForeColor = ShibaUI_MutedColor()
+    End If
+    If mTxt.Font.Bold <> mActive Then mTxt.Font.Bold = mActive
+    If Not mIndicator Is Nothing Then
+        mIndicator.Visible = mActive And Not mIsPill
+        If mActive And Not mIsPill Then ShibaDraw_Plate mIndicator, CLR_PRIMARY, -1, bar, 99!
     End If
     On Error GoTo 0
 End Sub

@@ -19,6 +19,8 @@ Option Explicit
 Public Event Click()
 Public Event DblClick()
 Public Event MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
+Public Event ItemClick(ByVal Item As cls_ShibaListItem)
+Public Event ColumnClick(ByVal ColumnHeader As cls_ShibaColHeader)
 
 Private mHost As MSForms.Frame
 Private mHeaderBar As MSForms.Label
@@ -26,12 +28,7 @@ Private mHeaderLine As MSForms.Label
 Private mHeaderLabels As Collection
 Private mRows As Collection          ' Collection of cls_ShibaListRow
 
-' 自绘极简扁平垂直滚动条（仅在总行数超过可见行时显示）
-Private mScrBg As MSForms.Label
-Private WithEvents mScrHit As MSForms.Label
-Private WithEvents mScrThumb As MSForms.Label
-Private WithEvents mScrUp As MSForms.Label
-Private WithEvents mScrDn As MSForms.Label
+Private mBar As cls_ShibaVBar        ' 细圆角滚动条，仅在行数超过可见行时显示
 
 Private mHeaders As cls_ShibaColHeaders
 Private mItems As cls_ShibaListItems
@@ -47,16 +44,18 @@ Private mVisibleRows As Long
 Private mHoveredSlot As Long
 Private mReady As Boolean
 
-Private mDraggingScr As Boolean
-Private mDragOffsetY As Single
-Private mScrTrackTop As Single
-Private mScrTrackH As Single
-Private mScrThumbH As Single
+' ---- MSComctlLib 兼容扩展 ----
+Private mSorted As Boolean
+Private mSortKey As Long
+Private mSortOrder As Long          ' 0 = lvwAscending, 1 = lvwDescending
+Private mLabelEdit As Long
+Private mHideSelection As Boolean
+Private mHideHeaders As Boolean
+Private mHdrSinks As Collection
 
 Private Const HEADER_H As Single = 20!
-Private Const ROW_H As Single = 19!
+Private Const ROW_H As Single = 19.5!
 Private Const SCR_W As Single = 10!
-Private Const SCR_ARROW_H As Single = 11!
 
 Private Sub Class_Initialize()
     Set mHeaders = New cls_ShibaColHeaders
@@ -65,6 +64,7 @@ Private Sub Class_Initialize()
     mItems.InitOwner Me
     Set mHeaderLabels = New Collection
     Set mRows = New Collection
+    Set mHdrSinks = New Collection
     mView = 3 ' lvwReport
     mFullRowSelect = True
     mHoveredSlot = -1
@@ -74,16 +74,36 @@ Private Sub Class_Terminate()
     On Error Resume Next
     Set mRows = Nothing
     Set mHeaderLabels = Nothing
-    Set mScrThumb = Nothing
-    Set mScrHit = Nothing
-    Set mScrUp = Nothing
-    Set mScrDn = Nothing
-    Set mScrBg = Nothing
+    Set mBar = Nothing
     Set mHeaderBar = Nothing
     Set mHeaderLine = Nothing
     Set mHost = Nothing
     Set mHeaders = Nothing
     Set mItems = Nothing
+    On Error GoTo 0
+End Sub
+
+' 设计器里填的列（Tag：...columns=名称:120,类型:80;checkboxes=True）。
+' 占位的默认列不生成；代码里再调用 ColumnHeaders.Add 时以代码为准
+Private Sub ApplyDesignColumns(ByVal tagText As String)
+    On Error Resume Next
+    Dim a() As String, c() As String, i As Long, j As Long, k As Long
+    a = Split(tagText, ";")
+    For i = 0 To UBound(a)
+        If InStr(a(i), "|") > 0 Then a(i) = Mid$(a(i), InStr(a(i), "|") + 1)
+        If LCase$(Left$(a(i), 8)) = "columns=" Then
+            c = Split(Mid$(a(i), 9), ",")
+            If UBound(c) = 1 Then
+                If Left$(c(0), 3) = ChrW(&H5217) & "1:" And Left$(c(1), 3) = ChrW(&H5217) & "2:" Then ReDim c(0 To 0)
+            End If
+            For j = 0 To UBound(c)
+                k = InStrRev(c(j), ":")
+                If k > 1 Then mHeaders.AddDesign Left$(c(j), k - 1), Val(Mid$(c(j), k + 1)) * 0.75!
+            Next j
+        ElseIf LCase$(a(i)) = "checkboxes=true" Then
+            mCheckboxes = True
+        End If
+    Next i
     On Error GoTo 0
 End Sub
 
@@ -94,12 +114,12 @@ Public Sub Attach(ByVal hostFrame As MSForms.Frame)
     With mHost
         .Caption = ""
         .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleSingle
-        .BorderColor = ShibaUI_BorderColor()
+        .BorderStyle = fmBorderStyleNone
         .BackColor = ShibaUI_CardColor()
         .ScrollBars = fmScrollBarsNone
     End With
 
+    ApplyDesignColumns hostFrame.Tag
     mReady = True
     RebuildLayout
     On Error GoTo 0
@@ -225,6 +245,76 @@ Public Property Let Height(ByVal v As Single)
     End If
 End Property
 
+' ---- MSComctlLib 兼容扩展属性 ----
+
+Public Property Get Sorted() As Boolean
+    Sorted = mSorted
+End Property
+Public Property Let Sorted(ByVal v As Boolean)
+    mSorted = v
+    ApplySort
+End Property
+
+Public Property Get SortKey() As Long
+    SortKey = mSortKey
+End Property
+Public Property Let SortKey(ByVal v As Long)
+    mSortKey = v
+    ApplySort
+End Property
+
+Public Property Get SortOrder() As Long
+    SortOrder = mSortOrder
+End Property
+Public Property Let SortOrder(ByVal v As Long)
+    mSortOrder = v
+    ApplySort
+End Property
+
+Public Property Get LabelEdit() As Long
+    LabelEdit = mLabelEdit
+End Property
+Public Property Let LabelEdit(ByVal v As Long)
+    mLabelEdit = v
+End Property
+
+Public Property Get HideSelection() As Boolean
+    HideSelection = mHideSelection
+End Property
+Public Property Let HideSelection(ByVal v As Boolean)
+    mHideSelection = v
+End Property
+
+Public Property Get HideColumnHeaders() As Boolean
+    HideColumnHeaders = mHideHeaders
+End Property
+Public Property Let HideColumnHeaders(ByVal v As Boolean)
+    If mHideHeaders = v Then Exit Property
+    mHideHeaders = v
+    RebuildLayout
+End Property
+
+' 由 cls_ShibaHdrSink 调用：表头被点击
+Public Sub OnHeaderClicked(ByVal idx As Long)
+    If idx < 1 Or idx > mHeaders.Count Then Exit Sub
+    RaiseEvent ColumnClick(mHeaders.Item(idx))
+End Sub
+
+Private Sub ApplySort()
+    On Error Resume Next
+    If Not mSorted Then Exit Sub
+    If mItems.Count < 2 Then Exit Sub
+    mItems.SortBy mSortKey, (mSortOrder = 1)
+    ' 排序后重新定位当前选中行
+    Dim i As Long
+    mActiveIndex = 0
+    For i = 1 To mItems.Count
+        If mItems.Item(i).Selected Then mActiveIndex = i: Exit For
+    Next i
+    RenderVisibleRows
+    On Error GoTo 0
+End Sub
+
 ' ---- 布局重建与虚拟行池渲染 ----
 
 Private Sub ClearHostControls()
@@ -232,11 +322,8 @@ Private Sub ClearHostControls()
     If mHost Is Nothing Then Exit Sub
     Set mRows = New Collection
     Set mHeaderLabels = New Collection
-    Set mScrThumb = Nothing
-    Set mScrHit = Nothing
-    Set mScrUp = Nothing
-    Set mScrDn = Nothing
-    Set mScrBg = Nothing
+    Set mHdrSinks = New Collection
+    Set mBar = Nothing
     Set mHeaderBar = Nothing
     Set mHeaderLine = Nothing
     Dim i As Long
@@ -265,10 +352,16 @@ Private Sub RebuildLayout()
         .Caption = ""
         .SpecialEffect = fmSpecialEffectFlat
         .BorderStyle = fmBorderStyleNone
-        .BackStyle = fmBackStyleOpaque
-        .BackColor = ShibaUI_BarColor()
+        .BackStyle = fmBackStyleTransparent
         .Move 0, 0, w, HEADER_H
     End With
+    ' 圆角边框和表头底色画在宿主 Frame 的底图里
+    If Not ShibaDraw_Card(mHost, ShibaUI_CardColor(), ShibaUI_BorderColor(), ShibaUI_SurfaceBehind(mHost), 5!, IIf(mHideHeaders, 0!, HEADER_H), ShibaUI_BarColor()) Then
+        mHost.BorderStyle = fmBorderStyleSingle
+        mHost.BorderColor = ShibaUI_BorderColor()
+        mHeaderBar.BackStyle = fmBackStyleOpaque
+        mHeaderBar.BackColor = ShibaUI_BarColor()
+    End If
 
     Set mHeaderLine = mHost.Controls.Add("Forms.Label.1", "shlv_hdrln", True)
     With mHeaderLine
@@ -277,7 +370,7 @@ Private Sub RebuildLayout()
         .BorderStyle = fmBorderStyleNone
         .BackStyle = fmBackStyleOpaque
         .BackColor = ShibaUI_BorderColor()
-        .Move 0, HEADER_H, w, 0.75!
+        .Move 0.75!, HEADER_H, w - 1.5!, 0.75!
     End With
 
     ' 2. 计算自适应列宽（自动按容器宽度比例缩放，永不横向溢出！）
@@ -291,7 +384,7 @@ Private Sub RebuildLayout()
     If bodyW < 30 Then bodyW = w
 
     Dim chkOffset As Single
-    chkOffset = IIf(mCheckboxes, 20!, 4!)
+    chkOffset = IIf(mCheckboxes, 22!, 7!)
     Dim availW As Single
     availW = bodyW - chkOffset - 4!
     If availW < 24 Then availW = 24
@@ -340,14 +433,27 @@ Private Sub RebuildLayout()
             .Font.Bold = True
             .Move curX, 4, colWidths(i), HEADER_H - 5
         End With
+        FitHeader hdrLbl, colWidths(i)
+        hdrLbl.Visible = Not mHideHeaders
         mHeaderLabels.Add hdrLbl
+        Dim hdrSink As cls_ShibaHdrSink
+        Set hdrSink = New cls_ShibaHdrSink
+        hdrSink.Init Me, hdrLbl, i
+        mHdrSinks.Add hdrSink
         curX = curX + colWidths(i)
     Next i
 
     ' 3. 构建虚拟可见行槽位（按容器高度精确计算，零 ListBox！）
     Dim bodyTop As Single, bodyH As Single
-    bodyTop = HEADER_H + 1!
-    bodyH = h - bodyTop
+    If mHideHeaders Then
+        bodyTop = 3!
+        mHeaderBar.Visible = False
+        mHeaderLine.Visible = False
+    Else
+        bodyTop = HEADER_H + 1!
+    End If
+    bodyTop = ShibaDraw_Snap(bodyTop)
+    bodyH = h - bodyTop - 2!
     mVisibleRows = CLng(Int(bodyH / ROW_H))
     If mVisibleRows < 1 Then mVisibleRows = 1
     If mVisibleRows > 30 Then mVisibleRows = 30
@@ -359,67 +465,9 @@ Private Sub RebuildLayout()
         mRows.Add rowObj
     Next r
 
-    ' 4. 构建右侧极简扁平垂直滚动条
-    Dim scrLeft As Single
-    scrLeft = w - SCR_W
-    mScrTrackTop = bodyTop + SCR_ARROW_H
-    mScrTrackH = bodyH - SCR_ARROW_H * 2
-    If mScrTrackH < 12 Then mScrTrackH = 12
-
-    Set mScrBg = mHost.Controls.Add("Forms.Label.1", "shlv_sbg", True)
-    With mScrBg
-        .Caption = ""
-        .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleNone
-        .BackStyle = fmBackStyleOpaque
-        .BackColor = ShibaUI_BarColor()
-        .Move scrLeft, bodyTop, SCR_W, bodyH
-    End With
-
-    Set mScrUp = mHost.Controls.Add("Forms.Label.1", "shlv_sup", True)
-    With mScrUp
-        .Caption = ChrW(&H25B4)
-        .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleNone
-        .BackStyle = fmBackStyleTransparent
-        .TextAlign = fmTextAlignCenter
-        .ForeColor = ShibaUI_MutedColor()
-        .Font.Name = ShibaUI_FontName()
-        .Font.Size = 7
-        .Move scrLeft, bodyTop, SCR_W, SCR_ARROW_H
-    End With
-
-    Set mScrDn = mHost.Controls.Add("Forms.Label.1", "shlv_sdn", True)
-    With mScrDn
-        .Caption = ChrW(&H25BE)
-        .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleNone
-        .BackStyle = fmBackStyleTransparent
-        .TextAlign = fmTextAlignCenter
-        .ForeColor = ShibaUI_MutedColor()
-        .Font.Name = ShibaUI_FontName()
-        .Font.Size = 7
-        .Move scrLeft, bodyTop + bodyH - SCR_ARROW_H, SCR_W, SCR_ARROW_H
-    End With
-
-    Set mScrHit = mHost.Controls.Add("Forms.Label.1", "shlv_sht", True)
-    With mScrHit
-        .Caption = ""
-        .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleNone
-        .BackStyle = fmBackStyleTransparent
-        .Move scrLeft, mScrTrackTop, SCR_W, mScrTrackH
-    End With
-
-    Set mScrThumb = mHost.Controls.Add("Forms.Label.1", "shlv_sth", True)
-    With mScrThumb
-        .Caption = ""
-        .SpecialEffect = fmSpecialEffectFlat
-        .BorderStyle = fmBorderStyleNone
-        .BackStyle = fmBackStyleOpaque
-        .BackColor = ShibaUI_ThumbColor()
-        .Move scrLeft + 2, mScrTrackTop, SCR_W - 4, 20
-    End With
+    ' 4. 右侧细滚动条
+    Set mBar = New cls_ShibaVBar
+    mBar.Attach Me, mHost.Controls, "shlv", w - SCR_W - 0.75!, bodyTop + 1.5!, SCR_W, bodyH - 2.25!, ShibaUI_CardColor()
 
     RenderVisibleRows
     On Error GoTo 0
@@ -449,31 +497,7 @@ Private Sub RenderVisibleRows()
         End If
     Next slot
 
-    UpdateScrollbar total, maxTop
-    On Error GoTo 0
-End Sub
-
-Private Sub UpdateScrollbar(ByVal total As Long, ByVal maxTop As Long)
-    On Error Resume Next
-    Dim needScr As Boolean
-    needScr = (total > mVisibleRows And maxTop > 0)
-    If Not mScrBg Is Nothing Then mScrBg.Visible = needScr
-    If Not mScrUp Is Nothing Then mScrUp.Visible = needScr
-    If Not mScrDn Is Nothing Then mScrDn.Visible = needScr
-    If Not mScrHit Is Nothing Then mScrHit.Visible = needScr
-    If Not mScrThumb Is Nothing Then mScrThumb.Visible = needScr
-    If Not needScr Then Exit Sub
-
-    mScrThumbH = mScrTrackH * (CSng(mVisibleRows) / CSng(total))
-    If mScrThumbH < 16 Then mScrThumbH = 16
-    If mScrThumbH > mScrTrackH Then mScrThumbH = mScrTrackH
-
-    Dim travel As Single
-    travel = mScrTrackH - mScrThumbH
-    Dim thumbY As Single
-    thumbY = mScrTrackTop + (CSng(mTopRow) / CSng(maxTop)) * travel
-    mScrThumb.Top = thumbY
-    mScrThumb.Height = mScrThumbH
+    If Not mBar Is Nothing Then mBar.Update total, mVisibleRows, mTopRow
     On Error GoTo 0
 End Sub
 
@@ -533,6 +557,7 @@ End Sub
 Public Sub OnRowClicked(ByVal dataIdx As Long)
     If dataIdx < 1 Or dataIdx > mItems.Count Then Exit Sub
     SetRowSelected dataIdx, True
+    RaiseEvent ItemClick(mItems.Item(dataIdx))
     RaiseEvent Click
 End Sub
 
@@ -564,69 +589,36 @@ Public Sub OnRowHovered(ByVal slotIdx As Long)
         mRows(mHoveredSlot + 1).SetHover False
     End If
     mHoveredSlot = slotIdx
+    If Not mBar Is Nothing Then mBar.ResetHover
     If mHoveredSlot >= 0 And mHoveredSlot < mRows.Count Then
         mRows(mHoveredSlot + 1).SetHover True
     End If
     On Error GoTo 0
 End Sub
 
-' ---- 自绘扁平滚动条交互 ----
+' ---- 滚动条回调（由 cls_ShibaVBar 调用） ----
 
-Private Sub ScrollBy(ByVal delta As Long)
-    Dim maxTop As Long
-    maxTop = mItems.Count - mVisibleRows
-    If maxTop < 0 Then maxTop = 0
-    mTopRow = mTopRow + delta
-    If mTopRow < 0 Then mTopRow = 0
-    If mTopRow > maxTop Then mTopRow = maxTop
+Public Sub OnBarHover()
+    OnRowHovered -1
+End Sub
+
+Public Sub OnBarScroll(ByVal newTop As Long)
+    mTopRow = newTop
     RenderVisibleRows
 End Sub
 
-Private Sub mScrUp_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    If Button = 1 Then ScrollBy -1
-End Sub
-
-Private Sub mScrDn_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    If Button = 1 Then ScrollBy 1
-End Sub
-
-Private Sub mScrHit_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    If Button <> 1 Then Exit Sub
-    Dim maxTop As Long: maxTop = mItems.Count - mVisibleRows
-    If maxTop <= 0 Then Exit Sub
-    Dim ratio As Double
-    ratio = CDbl(Y) / CDbl(mScrTrackH)
-    If ratio < 0# Then ratio = 0#
-    If ratio > 1# Then ratio = 1#
-    mTopRow = CLng(Round(ratio * maxTop, 0))
-    RenderVisibleRows
-End Sub
-
-Private Sub mScrThumb_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    If Button <> 1 Then Exit Sub
-    mDraggingScr = True
-    mDragOffsetY = Y
-    mScrThumb.BackColor = CLR_PRIMARY
-End Sub
-
-Private Sub mScrThumb_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    If mDraggingScr And Button = 1 Then
-        Dim maxTop As Long: maxTop = mItems.Count - mVisibleRows
-        Dim travel As Single: travel = mScrTrackH - mScrThumbH
-        If maxTop <= 0 Or travel <= 0 Then Exit Sub
-        Dim pos As Single
-        pos = (mScrThumb.Top + Y - mDragOffsetY) - mScrTrackTop
-        Dim ratio As Double: ratio = CDbl(pos) / CDbl(travel)
-        If ratio < 0# Then ratio = 0#
-        If ratio > 1# Then ratio = 1#
-        mTopRow = CLng(Round(ratio * maxTop, 0))
-        RenderVisibleRows
-    Else
-        mScrThumb.BackColor = CLR_PRIMARY
-    End If
-End Sub
-
-Private Sub mScrThumb_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
-    mDraggingScr = False
-    mScrThumb.BackColor = ShibaUI_ThumbColor()
+' 表头文字比列宽时缩小字号（不低于 6.5），避免被裁掉或换行
+Private Sub FitHeader(ByVal lb As Object, ByVal colW As Single)
+    On Error Resume Next
+    Dim need As Single
+    lb.WordWrap = False
+    Do
+        lb.AutoSize = True
+        need = lb.Width
+        lb.AutoSize = False
+        If need <= colW - 3 Or lb.Font.Size <= 6.5 Then Exit Do
+        lb.Font.Size = lb.Font.Size - 0.5
+    Loop
+    lb.Width = colW
+    lb.Height = HEADER_H - 5
 End Sub
