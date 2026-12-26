@@ -75,7 +75,9 @@ pub fn save_workspace_code(
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("Module");
-    Ok(linter::lint_vba_code(comp_name, &relative_path, &code))
+    // The file is already on disk, so an unreadable manifest must not turn the save into an error
+    let host = workspace::sync::workspace_host(Path::new(&workspace_dir)).unwrap_or(HostApp::PowerPoint);
+    Ok(linter::lint_vba_code(comp_name, &relative_path, &code, host))
 }
 
 #[tauri::command]
@@ -178,8 +180,13 @@ pub fn set_workspace_runtime_theme(workspace_dir: String, theme: String) -> Resu
 }
 
 #[tauri::command]
-pub fn lint_code_snippet(component: String, file_path: String, code: String) -> Vec<DiagnosticItem> {
-    linter::lint_vba_code(&component, &file_path, &code)
+pub fn lint_code_snippet(
+    component: String,
+    file_path: String,
+    code: String,
+    host: HostApp,
+) -> Vec<DiagnosticItem> {
+    linter::lint_vba_code(&component, &file_path, &code, host)
 }
 
 #[tauri::command]

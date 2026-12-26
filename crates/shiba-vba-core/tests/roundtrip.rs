@@ -347,3 +347,74 @@ fn modernize_legacy_win95_form_and_runtime_auto_theme() {
     assert!(ui_src.contains("Public Const SHIBA_THEME_MODE As String = \"auto\""));
     assert!(ui_src.contains("ShibaUI_DetectHostThemeIsDark"));
 }
+
+fn read_components(package: &str) -> Vec<shiba_vba_core::model::VbaComponent> {
+    let insp = ooxml::inspect_package(Path::new(package)).unwrap();
+    ovba::codec::read_vba_project(insp.vba_project_bytes.as_deref().unwrap(), insp.host, insp.has_custom_ui, false)
+        .unwrap()
+        .components
+}
+
+#[test]
+fn sync_from_unmodified_package_changes_nothing() {
+    let tmp = std::env::temp_dir().join(format!("shiba_test_sync_{}", uuid::Uuid::new_v4().simple()));
+    workspace::sync::init_new_workspace(&tmp, "Sync", HostApp::PowerPoint).unwrap();
+    std::fs::write(
+        tmp.join("src/modules/mod_Chars.bas"),
+        "Option Explicit\n' ✓ note\nPrivate Const MARK As String = \"✓\"\nPublic Sub T()\n    MsgBox \"完成 ✓\"\nEnd Sub\n",
+    )
+    .unwrap();
+
+    let report = workspace::build::build_workspace(&tmp, Some("dev")).unwrap();
+    assert_eq!(report.warnings.len(), 1, "{:?}", report.warnings);
+    assert!(report.warnings[0].contains("mod_Chars.bas") && report.warnings[0].contains("第 3 行"));
+
+    let comps = read_components(&report.outputs[0]);
+    assert!(comps.iter().all(|c| !c.code.contains("&#")));
+    let module = comps.iter().find(|c| c.name == "mod_Chars").unwrap();
+    assert!(module.code.contains("MsgBox (\"完成 \" & ChrW(10003))"));
+    let form = comps.iter().find(|c| c.name == "frm_ShibaStudio").unwrap();
+    assert!(form.code.contains("(ChrW(10003) & \" 紧凑模式已开启\")"));
+
+    let changed = workspace::sync::sync_from_package(Path::new(&report.outputs[0]), &tmp).unwrap();
+    assert!(changed.is_empty(), "unexpected changes: {:?}", changed);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn stripping_woven_code_keeps_user_edits() {
+    let mut usage = widgets::FormWidgetUsage { need_ui: true, ..Default::default() };
+    usage.events.push(("btnOk".into(), "Click"));
+
+    // Handlers the user already has, including an empty one, survive; generated ones disappear
+    let src = "Option Explicit\n\nPrivate Sub UserForm_Activate()\nEnd Sub\n\nPrivate Sub btnOk_Click()\n    Beep\nEnd Sub\n";
+    let woven = widgets::weave_form_widget_bindings(src, &usage);
+    assert!(woven.contains("ShibaUI_RaiseEvent") && woven.contains("UserForm_MouseMove"));
+    assert_eq!(widgets::strip_woven_bindings(&woven, src), src);
+
+    // Edits made in Office are kept, even inside a generated handler
+    let edited = woven
+        .replace("    Beep", "    Beep\n    Beep")
+        .replace("    ShibaUI_ResetHover Me ' [ShibaIDE]", "    ShibaUI_ResetHover Me ' [ShibaIDE]\n    Debug.Print X");
+    let back = widgets::strip_woven_bindings(&edited, src);
+    assert!(back.contains("    Beep\n    Beep\n"));
+    assert!(back.contains("Sub UserForm_MouseMove") && back.contains("    Debug.Print X"));
+    assert!(!back.contains("[ShibaIDE]"));
+
+    // Marked lines that are already part of the source are not touched
+    assert_eq!(widgets::strip_woven_bindings(&woven, &woven), woven);
+}
+
+#[test]
+fn font_color_rewrite_is_powerpoint_only() {
+    use shiba_vba_core::linter::{autofix_vba_code, lint_vba_code};
+    let code = "Range(\"A1\").Font.Color = RGB(1, 2, 3)\n";
+    for host in [HostApp::Excel, HostApp::Word] {
+        assert_eq!(autofix_vba_code(code, host), (code.to_string(), 0));
+        assert!(lint_vba_code("m", "m.bas", code, host).is_empty());
+    }
+    let (fixed, count) = autofix_vba_code(code, HostApp::PowerPoint);
+    assert_eq!(count, 1);
+    assert!(fixed.contains(".Font.Color.RGB = RGB("));
+    assert_eq!(lint_vba_code("m", "m.bas", code, HostApp::PowerPoint).len(), 1);
+}

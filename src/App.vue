@@ -302,8 +302,8 @@
             :workspace="workspace"
             :active-key="activeKey"
             :recent-projects="recentProjects"
-            @select-component="selectComponent"
-            @select-special="selectSpecial"
+            @select-component="openComponent"
+            @select-special="openSpecial"
             @create-component="openCreateModal"
             @open-workspace="handleOpenWorkspace"
             @open-recent="handleOpenRecentProject"
@@ -932,6 +932,8 @@ const editorText = ref('')
 const savedEditorText = ref('')
 const activeFormLayout = ref<UserFormLayout | null>(null)
 const layoutDirty = ref(false)
+/** 当前窗体布局的磁盘版本，放弃修改时用来还原内存中的镜像 */
+let savedFormLayout: UserFormLayout | null = null
 const cursorPos = ref({ line: 1, col: 1 })
 const editorHoverLine = ref<number | null>(null)
 const outlineHoveredSymbol = ref<VbaOutlineSymbol | null>(null)
@@ -1019,6 +1021,22 @@ async function handleCloseWindow() {
   await api.windowClose()
 }
 
+let closePromptOpen = false
+/** 关闭窗口前（自绘按钮、Alt+F4、任务栏）询问未保存内容；返回是否允许关闭 */
+async function confirmCloseWindow(): Promise<boolean> {
+  if (closePromptOpen) return false
+  if (pendingSave) await pendingSave
+  if (!isDirty.value) return true
+  closePromptOpen = true
+  try {
+    const choice = await api.askSaveChanges(t('unsaved.closePrompt', { name: activeTitle.value }))
+    if (choice === 'cancel') return false
+    return choice === 'discard' || (await saveAll())
+  } finally {
+    closePromptOpen = false
+  }
+}
+
 function bindDrag(
   kind: 'sidebar' | 'right' | 'split' | 'console',
   axis: 'col' | 'row',
@@ -1096,10 +1114,10 @@ function startRightPanelResize(e: PointerEvent) {
   )
 }
 
-function focusFormDesigner() {
+async function focusFormDesigner() {
   if (!isFormActive.value) {
     const firstForm = workspace.value.components.find((c) => c.kind === 'form')
-    if (firstForm) selectComponent(firstForm)
+    if (firstForm && !(await openComponent(firstForm))) return
   }
   formViewMode.value = formViewMode.value === 'design' ? 'split' : 'design'
 }
@@ -1393,6 +1411,8 @@ function handleSkipUpdateVersion(ver: string) {
 
 async function handleInstallUpdate(info: UpdateCheckResult) {
   if (!info.downloadUrl || updateDownloading.value) return
+  // The installer may close the app
+  if (!(await ensureSaved())) return
   updateDownloading.value = true
   updateDownloadDone.value = false
   updateError.value = ''
@@ -1521,6 +1541,7 @@ function selectComponent(comp: VbaComponent) {
   editorText.value = comp.code || ''
   savedEditorText.value = comp.code || ''
   activeFormLayout.value = comp.formLayout ? JSON.parse(JSON.stringify(comp.formLayout)) : null
+  savedFormLayout = comp.formLayout ? JSON.parse(JSON.stringify(comp.formLayout)) : null
   layoutDirty.value = false
   selectedCode.value = { text: '', startLine: 1, endLine: 1 }
   editorHoverLine.value = null
@@ -1558,27 +1579,78 @@ function onFormLayoutChange(next: UserFormLayout) {
   if (comp) comp.formLayout = JSON.parse(JSON.stringify(next))
 }
 
-async function handleSave() {
-  if (isSaving.value) return
+let pendingSave: Promise<boolean> | null = null
+
+/** 保存当前文件，返回是否成功；保存进行中时等待同一次保存 */
+function handleSave(): Promise<boolean> {
+  if (!pendingSave) {
+    pendingSave = saveActive().finally(() => {
+      pendingSave = null
+    })
+  }
+  return pendingSave
+}
+
+/** 保存全部未保存内容（含保存期间新输入的内容）；仍有未保存内容时返回 false */
+async function saveAll(): Promise<boolean> {
+  for (let i = 0; i < 3 && isDirty.value; i++) {
+    if (!(await handleSave())) return false
+  }
+  return !isDirty.value
+}
+
+/** 在替换编辑器内容前调用：先自动保存，失败时由用户决定是否放弃修改 */
+async function ensureSaved(): Promise<boolean> {
+  if (await saveAll()) return true
+  if (!(await api.confirmDialog(t('unsaved.discardAfterFailure', { name: activeTitle.value })))) return false
+  discardUnsaved()
+  return true
+}
+
+function discardUnsaved() {
+  if (layoutDirty.value && activeComponent.value) {
+    activeComponent.value.formLayout = savedFormLayout
+  }
+  editorText.value = savedEditorText.value
+  layoutDirty.value = false
+}
+
+/** 用户切换文件的统一入口；返回 false 表示仍停留在原文件 */
+async function openComponent(comp: VbaComponent): Promise<boolean> {
+  if (activeComponent.value === comp) return true
+  if (!(await ensureSaved())) return false
+  selectComponent(comp)
+  return true
+}
+
+async function openSpecial(kind: 'manifest' | 'ribbon') {
+  if (activeSpecial.value === kind) return
+  if (!(await ensureSaved())) return
+  selectSpecial(kind)
+}
+
+async function saveActive(): Promise<boolean> {
   isSaving.value = true
+  // 保存期间用户可能继续输入，只把真正写入磁盘的内容标记为已保存
+  const text = editorText.value
   try {
     if (activeSpecial.value === 'manifest') {
-      const parsed = JSON.parse(editorText.value)
-      await api.saveWorkspaceCode(workspace.value.rootDir, 'shiba.project.json', editorText.value)
+      const parsed = JSON.parse(text)
+      await api.saveWorkspaceCode(workspace.value.rootDir, 'shiba.project.json', text)
       workspace.value.manifest = parsed
-      savedEditorText.value = editorText.value
+      savedEditorText.value = text
       showToast('已保存 shiba.project.json', 'success')
     } else if (activeSpecial.value === 'ribbon') {
-      await api.saveCustomUiXml(workspace.value.rootDir, editorText.value)
-      workspace.value.customUiXml = editorText.value
-      savedEditorText.value = editorText.value
+      await api.saveCustomUiXml(workspace.value.rootDir, text)
+      workspace.value.customUiXml = text
+      savedEditorText.value = text
       showToast('已保存 customUI14.xml', 'success')
     } else if (activeComponent.value) {
       const comp = activeComponent.value
       if (comp.relativePath) {
-        const newDiags = await api.saveWorkspaceCode(workspace.value.rootDir, comp.relativePath, editorText.value)
-        comp.code = editorText.value
-        savedEditorText.value = editorText.value
+        const newDiags = await api.saveWorkspaceCode(workspace.value.rootDir, comp.relativePath, text)
+        comp.code = text
+        savedEditorText.value = text
         // Refresh diagnostics for this component
         workspace.value.diagnostics = [
           ...workspace.value.diagnostics.filter((d) => d.component.toLowerCase() !== comp.name.toLowerCase()),
@@ -1586,16 +1658,19 @@ async function handleSave() {
         ]
       }
       if (comp.kind === 'form' && activeFormLayout.value) {
-        await api.saveWorkspaceFormLayout(workspace.value.rootDir, comp.name, activeFormLayout.value)
-        comp.formLayout = JSON.parse(JSON.stringify(activeFormLayout.value))
-        layoutDirty.value = false
+        const layout = activeFormLayout.value
+        await api.saveWorkspaceFormLayout(workspace.value.rootDir, comp.name, layout)
+        savedFormLayout = JSON.parse(JSON.stringify(layout))
+        if (activeFormLayout.value === layout) layoutDirty.value = false
       }
       log(`已保存 ${comp.relativePath || comp.name}（UTF-8 模块化小文件）`, 'success')
       showToast(`已保存 ${comp.name}`, 'success')
     }
+    return true
   } catch (err) {
     log(`保存失败: ${String(err)}`, 'error')
     showToast(`保存失败: ${String(err)}`, 'error')
+    return false
   } finally {
     isSaving.value = false
   }
@@ -1634,6 +1709,7 @@ function activateLoadedWorkspace(ws: WorkspaceState, shouldRecord = true) {
 async function handleOpenWorkspace() {
   const dir = await api.pickFolder('选择包含 shiba.project.json 的模块化 VBA 工程目录')
   if (!dir) return
+  if (!(await ensureSaved())) return
   try {
     const ws = await api.loadWorkspace(dir)
     activateLoadedWorkspace(ws)
@@ -1647,9 +1723,7 @@ async function handleOpenWorkspace() {
 
 async function handleOpenRecentProject(rootDir: string) {
   if (isCurrentWorkspace(rootDir)) return
-  if (isDirty.value) {
-    await handleSave()
-  }
+  if (!(await ensureSaved())) return
   try {
     const ws = await api.loadWorkspace(rootDir)
     activateLoadedWorkspace(ws)
@@ -1663,9 +1737,7 @@ async function handleOpenRecentProject(rootDir: string) {
 }
 
 async function handleOpenOfficialShowcase() {
-  if (isDirty.value) {
-    await handleSave()
-  }
+  if (!(await ensureSaved())) return
   try {
     const officialWs = await api.openOrInitOfficialShowcase()
     activateLoadedWorkspace(officialWs)
@@ -1694,6 +1766,7 @@ function openCreateModal(kind: ComponentKind) {
 async function confirmCreateComponent() {
   const name = createModal.name.trim()
   if (!name) return
+  if (!(await ensureSaved())) return
   try {
     const rel = await api.createWorkspaceComponent(
       workspace.value.rootDir,
@@ -1760,6 +1833,7 @@ async function confirmUnpack() {
     showToast('请先选择源宏文件和输出目录', 'error')
     return
   }
+  if (!(await ensureSaved())) return
   unpackModal.busy = true
   try {
     const rep = await api.unpackPackageToWorkspace(
@@ -1803,6 +1877,7 @@ function onFormModernized(rep: ModernizeReport) {
 
 async function confirmModernizeForms() {
   if (modernizeModal.busy) return
+  if (!(await ensureSaved())) return
   modernizeModal.busy = true
   try {
     const targetForm =
@@ -1867,6 +1942,7 @@ async function browseInitDir() {
 }
 async function confirmInitWorkspace() {
   if (!initModal.dir || !initModal.name.trim()) return
+  if (!(await ensureSaved())) return
   try {
     const ws = await api.initNewWorkspace(initModal.dir, initModal.name.trim(), initModal.host)
     initModal.open = false
@@ -1880,7 +1956,7 @@ async function confirmInitWorkspace() {
 
 async function handleBuild() {
   if (isBuilding.value) return
-  if (isDirty.value) await handleSave()
+  if (!(await saveAll())) return
   consoleCollapsed.value = false
   isBuilding.value = true
   log(`开始跨平台纯二进制编译 [${workspace.value.manifest.name}]...`)
@@ -1904,7 +1980,7 @@ async function handleBuild() {
 
 async function handleRunActive(overrideSub?: string) {
   if (!activeComponent.value || isRunning.value) return
-  if (isDirty.value) await handleSave()
+  if (!(await saveAll())) return
   consoleCollapsed.value = false
   isRunning.value = true
   const isForm = activeComponent.value.kind === 'form' && !overrideSub
@@ -1960,7 +2036,7 @@ async function handleRunSelection() {
     await handleRunActive()
     return
   }
-  if (isDirty.value) await handleSave()
+  if (!(await saveAll())) return
   consoleCollapsed.value = false
   isRunning.value = true
   const target = activeComponent.value?.name || 'mod_ShibaIdeRun'
@@ -1992,6 +2068,7 @@ async function handleRunSelection() {
 }
 
 async function handleMigrateAllActiveX() {
+  if (!(await ensureSaved())) return
   isMigrating.value = true
   try {
     const count = await api.migrateAllActiveX(workspace.value.rootDir)
@@ -2023,6 +2100,7 @@ async function handleMigrateAllActiveX() {
 }
 
 async function handleAutofixMac() {
+  if (!(await ensureSaved())) return
   try {
     const cnt = await api.autofixAllMacCompat(workspace.value.rootDir)
     await refreshWorkspace(true)
@@ -2036,6 +2114,7 @@ async function handleAutofixMac() {
 async function handleSyncFromPackage() {
   const pkg = await api.pickPackageFile()
   if (!pkg) return
+  if (!(await ensureSaved())) return
   try {
     const changed = await api.syncFromPackage(pkg, workspace.value.rootDir)
     await refreshWorkspace(true)
@@ -2058,10 +2137,9 @@ function insertEventStub(stub: string) {
   window.setTimeout(() => monacoRef.value?.revealLine(Math.max(1, totalLines - 2)), 60)
 }
 
-function onJumpDiagnostic(d: DiagnosticItem) {
+async function onJumpDiagnostic(d: DiagnosticItem) {
   const comp = workspace.value.components.find((c) => c.name.toLowerCase() === d.component.toLowerCase())
-  if (comp) {
-    selectComponent(comp)
+  if (comp && (await openComponent(comp))) {
     jumpToEditorLine(d.line)
   }
 }
@@ -2122,6 +2200,7 @@ onMounted(async () => {
   appVersion.value = await api.getAppVersion()
 
   if (api.isTauriEnv()) {
+    await api.onWindowCloseRequested(confirmCloseWindow)
     await api.listenWindowMaximized((m) => {
       isMaximized.value = m
     })

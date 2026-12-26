@@ -348,6 +348,8 @@ export const enUS: LocaleMessages = {
   'update.btnDownloading': 'Downloading {percent}%',
 
   // Common Toasts & Messages
+  'unsaved.closePrompt': '"{name}" has unsaved changes. Save before closing?',
+  'unsaved.discardAfterFailure': 'Could not save "{name}". Discard the unsaved changes and continue?',
   'toast.saved': 'Saved {title}',
   'toast.upToDate': 'You are up to date (v{ver})',
   'toast.noReleasesYet': 'Running v{ver} (no GitHub Release published yet)',

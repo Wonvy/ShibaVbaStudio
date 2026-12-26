@@ -1,6 +1,7 @@
 use serde::Serialize;
 use shiba_vba_core::model::ComponentKind;
 use shiba_vba_core::ooxml;
+use shiba_vba_core::ovba::charset::{lossy_warning, make_code_page_safe};
 use shiba_vba_core::ovba::codec::{compile_vba_project_bin, CompileComponentInput};
 use shiba_vba_core::workspace::sync::load_workspace;
 use std::collections::{BTreeMap, HashMap};
@@ -52,7 +53,40 @@ pub fn current_platform_info() -> PlatformInfo {
 
 /// Builds a temporary staging `.pptm` with a launcher stub (`mod_ShibaIdeRun`) and executes it
 /// inside real Microsoft Office on Windows (via COM) or macOS (via customUI `onLoad` / AppleScript)!
+///
+/// Characters the target code page cannot hold are reported next to the run output.
 pub fn run_workspace_entry_in_office(
+    workspace_dir: &Path,
+    entry_kind: &str,
+    target_name: &str,
+    sub_name: Option<&str>,
+    code_snippet: Option<&str>,
+) -> RunResult {
+    let mut res = run_entry(workspace_dir, entry_kind, target_name, sub_name, code_snippet);
+    let warnings = code_page_warnings(workspace_dir);
+    if !warnings.is_empty() {
+        let text = format!("[警告] {}", warnings.join("\n[警告] "));
+        let target = res.error.as_mut().unwrap_or(&mut res.stdout);
+        *target = format!("{}\n{}", target, text).trim().to_string();
+    }
+    res
+}
+
+fn code_page_warnings(workspace_dir: &Path) -> Vec<String> {
+    let Ok(ws) = load_workspace(workspace_dir) else {
+        return Vec::new();
+    };
+    let code_page = ws.manifest.target_code_page;
+    ws.components
+        .iter()
+        .filter_map(|c| {
+            let (_, lossy) = make_code_page_safe(&c.code.replace("\r\n", "\n"), code_page);
+            lossy_warning(c.relative_path.as_deref().unwrap_or(&c.name), code_page, &lossy)
+        })
+        .collect()
+}
+
+fn run_entry(
     workspace_dir: &Path,
     entry_kind: &str,
     target_name: &str,

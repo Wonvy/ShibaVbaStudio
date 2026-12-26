@@ -1,6 +1,7 @@
 use crate::error::{Result, ShibaError};
 use crate::model::{BuildReport, ComponentKind, ProjectManifest, UserFormLayout};
 use crate::ooxml;
+use crate::ovba::charset::{lossy_chars, lossy_warning, make_code_page_safe};
 use crate::ovba::codec::{compile_vba_project_bin, CompileComponentInput};
 use crate::ribbon;
 use crate::widgets;
@@ -26,6 +27,12 @@ pub fn build_workspace(workspace_dir: &Path, target_filter: Option<&str>) -> Res
     let mut components: Vec<CompileComponentInput> = Vec::new();
     let mut seen_names: HashSet<String> = HashSet::new();
     let mut warnings: Vec<String> = Vec::new();
+
+    // Report characters the target code page cannot hold instead of silently altering them
+    let warn_lossy = |name: &str, code: &str, warnings: &mut Vec<String>| {
+        let (_, lossy) = make_code_page_safe(&code.replace("\r\n", "\n"), manifest.target_code_page);
+        warnings.extend(lossy_warning(name, manifest.target_code_page, &lossy));
+    };
 
     // Track required Shiba cross-platform runtime features across all forms & code
     let mut need_ui = false;
@@ -67,6 +74,7 @@ pub fn build_workspace(workspace_dir: &Path, target_filter: Option<&str>) -> Res
                 .unwrap_or("Module1")
                 .to_string();
             let code = std::fs::read_to_string(&p)?;
+            warn_lossy(&format!("{}.bas", name), &code, &mut warnings);
             if code.contains("Shiba_") {
                 need_compat = true;
             }
@@ -102,6 +110,7 @@ pub fn build_workspace(workspace_dir: &Path, target_filter: Option<&str>) -> Res
                     merged.push_str(&format!("' ---- [part: {}] ----\n{}\n", part_file, txt));
                 }
             }
+            warn_lossy(&format!("{}（*.part.bas 合并后）", mod_name), &merged, &mut warnings);
             seen_names.insert(mod_name.to_ascii_lowercase());
             components.push(CompileComponentInput {
                 name: mod_name,
@@ -132,6 +141,7 @@ pub fn build_workspace(workspace_dir: &Path, target_filter: Option<&str>) -> Res
                 .unwrap_or("Class1")
                 .to_string();
             let code = std::fs::read_to_string(&p)?;
+            warn_lossy(&format!("{}.cls", name), &code, &mut warnings);
             seen_names.insert(name.to_ascii_lowercase());
             components.push(CompileComponentInput {
                 name,
@@ -205,6 +215,14 @@ pub fn build_workspace(workspace_dir: &Path, target_filter: Option<&str>) -> Res
             need_listview |= usage.need_listview;
             need_progressbar |= usage.need_progressbar;
             need_switch |= usage.need_switch;
+
+            // The VBFrame stream has no escape syntax, so an unmappable caption character is lost
+            warn_lossy(&format!("{}.vba", form_name), &raw_code, &mut warnings);
+            warnings.extend(lossy_warning(
+                &format!("{} 窗体标题", form_name),
+                manifest.target_code_page,
+                &lossy_chars(&layout.caption, manifest.target_code_page),
+            ));
 
             let woven_code = widgets::weave_form_widget_bindings(&raw_code, &usage);
 

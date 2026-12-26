@@ -1,6 +1,7 @@
 use crate::error::{Result, ShibaError};
 use crate::model::{ComponentKind, HostApp, VbaComponent, VbaProjectModel, VbaReference};
 use crate::oforms;
+use crate::ovba::charset::make_code_page_safe;
 use crate::ovba::compression::{compress, decompress};
 use crate::ovba::dir_stream::{
     build_dir_stream, build_project_info_bytes, decode_mbcs, encode_mbcs, format_code_page_name,
@@ -152,7 +153,8 @@ pub fn compile_vba_project_bin(
             item.attribute_header.as_deref(),
             &item.code,
         );
-        let mbcs = encode_mbcs(&full_source, code_page);
+        let (safe_source, _) = make_code_page_safe(&full_source.replace("\r\n", "\n"), code_page);
+        let mbcs = encode_mbcs(&safe_source.replace('\n', "\r\n"), code_page);
         let compressed = compress(&mbcs);
         let stream_path = format!("/VBA/{}", item.name);
         write_stream_bytes(&mut comp, &stream_path, &compressed)?;

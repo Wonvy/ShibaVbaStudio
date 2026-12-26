@@ -4,6 +4,7 @@ use crate::oforms::clsid::{
     css_hex_to_ole_color, CLSID_FRAME, CLSID_MULTIPAGE, CLSID_USERFORM, PX_TO_HIMETRIC,
     STD_FONT_GUID, STD_PICTURE_GUID,
 };
+use crate::ovba::charset::replace_unmappable;
 use crate::ovba::codec::write_stream_bytes;
 use crate::ovba::dir_stream::encode_mbcs;
 use crate::widgets;
@@ -51,7 +52,7 @@ pub fn write_form_to_cfb<RW: Read + Write + Seek>(
     write_stream_bytes(
         comp,
         &format!("{}/\x03VBFrame", form_path),
-        &encode_mbcs(&vbframe_text, code_page),
+        &encode_mbcs(&replace_unmappable(&vbframe_text, code_page), code_page),
     )?;
 
     // 2. Materialize all Shiba self-drawn widgets down to 100% pure MSForms controls!

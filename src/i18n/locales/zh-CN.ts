@@ -346,6 +346,8 @@ export const zhCN = {
   'update.btnDownloading': '下载中 {percent}%',
 
   // Common Toasts & Messages
+  'unsaved.closePrompt': '“{name}”有未保存的修改，关闭前要保存吗？',
+  'unsaved.discardAfterFailure': '“{name}”保存失败。要放弃未保存的修改并继续吗？',
   'toast.saved': '已保存 {title}',
   'toast.upToDate': '当前已是最新版本 (v{ver})',
   'toast.noReleasesYet': '当前版本 v{ver}（仓库尚未发布正式 Release）',

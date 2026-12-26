@@ -114,6 +114,12 @@ pub fn init_new_workspace(dir: &Path, project_name: &str, host: HostApp) -> Resu
     load_workspace(dir)
 }
 
+/// Reads which Office application a workspace targets.
+pub fn workspace_host(workspace_dir: &Path) -> Result<HostApp> {
+    let raw = std::fs::read_to_string(workspace_dir.join("shiba.project.json"))?;
+    Ok(serde_json::from_str::<ProjectManifest>(&raw)?.host)
+}
+
 /// Loads a modular Git workspace directory into structured IDE state + runs ActiveX & Mac Compat diagnostics.
 pub fn load_workspace(workspace_dir: &Path) -> Result<WorkspaceState> {
     let manifest_path = workspace_dir.join("shiba.project.json");
@@ -143,7 +149,7 @@ pub fn load_workspace(workspace_dir: &Path) -> Result<WorkspaceState> {
             let rel = path_rel(workspace_dir, &p);
             let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("Module").to_string();
             let code = std::fs::read_to_string(&p)?;
-            diagnostics.extend(linter::lint_vba_code(&name, &rel, &code));
+            diagnostics.extend(linter::lint_vba_code(&name, &rel, &code, manifest.host));
             let subs = ovba::codec::extract_sub_names(&code);
             components.push(VbaComponent {
                 stream_name: name.clone(),
@@ -172,7 +178,7 @@ pub fn load_workspace(workspace_dir: &Path) -> Result<WorkspaceState> {
             let rel = path_rel(workspace_dir, &p);
             let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("Class").to_string();
             let code = std::fs::read_to_string(&p)?;
-            diagnostics.extend(linter::lint_vba_code(&name, &rel, &code));
+            diagnostics.extend(linter::lint_vba_code(&name, &rel, &code, manifest.host));
             components.push(VbaComponent {
                 stream_name: name.clone(),
                 name,
@@ -206,7 +212,7 @@ pub fn load_workspace(workspace_dir: &Path) -> Result<WorkspaceState> {
             } else {
                 String::new()
             };
-            diagnostics.extend(linter::lint_vba_code(&name, &rel, &code));
+            diagnostics.extend(linter::lint_vba_code(&name, &rel, &code, manifest.host));
 
             let layout: Option<UserFormLayout> = if json_path.exists() {
                 let mut l: UserFormLayout = serde_json::from_str(&std::fs::read_to_string(&json_path)?)?;
@@ -445,6 +451,7 @@ pub fn modernize_workspace_forms(
 
 /// Runs one-click Mac compatibility autofixes across all `.bas`/`.cls`/`.vba` files in a workspace.
 pub fn autofix_all_mac_compat_in_workspace(workspace_dir: &Path) -> Result<usize> {
+    let host = workspace_host(workspace_dir)?;
     let src_dir = workspace_dir.join("src");
     if !src_dir.exists() {
         return Ok(0);
@@ -459,7 +466,7 @@ pub fn autofix_all_mac_compat_in_workspace(workspace_dir: &Path) -> Result<usize
             continue;
         }
         let orig = std::fs::read_to_string(entry.path())?;
-        let (fixed, cnt) = linter::autofix_vba_code(&orig);
+        let (fixed, cnt) = linter::autofix_vba_code(&orig, host);
         if cnt > 0 {
             std::fs::write(entry.path(), normalize_lf(&fixed))?;
             total += cnt;
@@ -486,8 +493,18 @@ pub fn sync_from_package(package_path: &Path, workspace_dir: &Path) -> Result<Ve
             .find(|c| c.name.eq_ignore_ascii_case(&comp.name))
         {
             if let Some(ref rel) = existing.relative_path {
-                let new_norm = normalize_lf(&comp.code);
                 let old_norm = normalize_lf(&existing.code);
+                // Undo compile-time rewrites so only edits made inside Office reach the source files
+                let unwoven = if existing.kind == ComponentKind::Form {
+                    widgets::strip_woven_bindings(&comp.code, &old_norm)
+                } else {
+                    comp.code.clone()
+                };
+                let new_norm = normalize_lf(&ovba::charset::restore_original_lines(
+                    &unwoven,
+                    &old_norm,
+                    pkg.code_page,
+                ));
                 if new_norm != old_norm {
                     save_workspace_code(workspace_dir, rel, &new_norm)?;
                     updated_files.push(rel.clone());

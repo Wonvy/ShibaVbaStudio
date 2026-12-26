@@ -1,8 +1,8 @@
-use crate::model::DiagnosticItem;
+use crate::model::{DiagnosticItem, HostApp};
 use regex::Regex;
 
 /// Runs 15+ cross-platform (Windows + macOS Office VBA) compatibility checks on a VBA source file.
-pub fn lint_vba_code(component: &str, file_path: &str, code: &str) -> Vec<DiagnosticItem> {
+pub fn lint_vba_code(component: &str, file_path: &str, code: &str, host: HostApp) -> Vec<DiagnosticItem> {
     let mut diags = Vec::new();
     let norm = code.replace("\r\n", "\n").replace('\r', "\n");
 
@@ -171,7 +171,8 @@ pub fn lint_vba_code(component: &str, file_path: &str, code: &str) -> Vec<Diagno
                 auto_fixable: true,
             });
         }
-        if let Some(m) = re_font_color.find(line) {
+        // Only PowerPoint's Font.Color is a ColorFormat; in Excel and Word it is a plain number
+        if let Some(m) = re_font_color.find(line).filter(|_| host == HostApp::PowerPoint) {
             diags.push(DiagnosticItem {
                 code: "SHIBA007D".into(),
                 severity: "warning".into(),
@@ -229,25 +230,29 @@ pub fn lint_vba_code(component: &str, file_path: &str, code: &str) -> Vec<Diagno
 }
 
 /// Applies safe, mechanical Mac-compatibility and syntax autofixes to VBA source text.
-pub fn autofix_vba_code(code: &str) -> (String, usize) {
+pub fn autofix_vba_code(code: &str, host: HostApp) -> (String, usize) {
     let mut out = code.replace("\r\n", "\n").replace('\r', "\n");
     let mut fixes = 0usize;
 
-    let pairs: &[(&str, &str)] = &[
+    let mut pairs: Vec<(&str, &str)> = vec![
         (r"\bErr\.Descriptio(?:nion)?\b", "Err.Description"),
         (r"(?i)(\bSet\s+[A-Za-z0-9_.\(\)]+\s*=\s*)Null\b", "${1}Nothing"),
         (r#"(?i)(\.Export\s+[^,\n]+,\s*)"\.png""#, "${1}\"PNG\""),
         (r#"(?i)(\.Export\s+[^,\n]+,\s*)"\.jpg""#, "${1}\"JPG\""),
-        (r"(?i)\.Font\.Color\s*=\s*RGB\s*\(", ".Font.Color.RGB = RGB("),
         (r#"(?i)Environ\$?\s*\(\s*"Temp"\s*\)\s*&\s*"\\""#, "Shiba_TempDir()"),
         (r#"(?i)Environ\$?\s*\(\s*"appdata"\s*\)\s*&\s*"\\Microsoft\\AddIns\\""#, "Shiba_AddInsDir()"),
     ];
+
+    // Font.Color has no .RGB member in Excel and Word, so this rewrite would break their code
+    if host == HostApp::PowerPoint {
+        pairs.push((r"(?i)\.Font\.Color\s*=\s*RGB\s*\(", ".Font.Color.RGB = RGB("));
+    }
 
     for (pat, rep) in pairs {
         let re = Regex::new(pat).unwrap();
         let count = re.find_iter(&out).count();
         if count > 0 {
-            out = re.replace_all(&out, *rep).into_owned();
+            out = re.replace_all(&out, rep).into_owned();
             fixes += count;
         }
     }

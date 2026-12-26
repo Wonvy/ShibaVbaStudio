@@ -257,10 +257,11 @@ export async function setWorkspaceRuntimeTheme(
 export async function lintCodeSnippet(
   component: string,
   filePath: string,
-  code: string
+  code: string,
+  host: HostApp
 ): Promise<DiagnosticItem[]> {
   if (!isTauriEnv()) return []
-  return tauriInvoke<DiagnosticItem[]>('lint_code_snippet', { component, filePath, code })
+  return tauriInvoke<DiagnosticItem[]>('lint_code_snippet', { component, filePath, code, host })
 }
 
 export async function runInNativeOffice(
@@ -444,6 +445,27 @@ export async function windowClose(): Promise<void> {
   if (!isTauriEnv()) return
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
   await getCurrentWindow().close()
+}
+
+/** 拦截窗口关闭；`canClose` 返回 false 时保持窗口打开 */
+export async function onWindowCloseRequested(canClose: () => Promise<boolean>): Promise<void> {
+  if (!isTauriEnv()) return
+  const { getCurrentWindow } = await import('@tauri-apps/api/window')
+  await getCurrentWindow().onCloseRequested(async (event) => {
+    if (!(await canClose())) event.preventDefault()
+  })
+}
+
+export async function askSaveChanges(text: string): Promise<'save' | 'discard' | 'cancel'> {
+  const { message } = await import('@tauri-apps/plugin-dialog')
+  const res = await message(text, { kind: 'warning', buttons: 'YesNoCancel' })
+  return res === 'Yes' ? 'save' : res === 'No' ? 'discard' : 'cancel'
+}
+
+export async function confirmDialog(text: string): Promise<boolean> {
+  if (!isTauriEnv()) return window.confirm(text)
+  const { ask } = await import('@tauri-apps/plugin-dialog')
+  return ask(text, { kind: 'warning' })
 }
 
 export async function windowIsMaximized(): Promise<boolean> {
