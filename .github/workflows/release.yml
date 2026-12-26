@@ -210,7 +210,7 @@ jobs:
             rust_targets: 'x86_64-pc-windows-msvc'
             cli_archive: shiba-vba-cli-windows-x64.zip
           - label: macOS Universal (ARM64 + Intel)
-            os: macos-latest
+            os: macos-15-intel
             tauri_args: '--target universal-apple-darwin'
             rust_targets: 'aarch64-apple-darwin,x86_64-apple-darwin'
             cli_archive: shiba-vba-cli-macos-universal.tar.gz
@@ -277,7 +277,7 @@ jobs:
           Compress-Archive -Path target/release/shiba-vba.exe -DestinationPath "${{ matrix.cli_archive }}" -Force
 
       - name: Build & Package standalone shiba-vba CLI (macOS Universal)
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-15-intel'
         shell: bash
         run: |
           cargo build --release -p shiba-vba-cli --target aarch64-apple-darwin
@@ -376,16 +376,20 @@ jobs:
               )
             }
 
+            // 草稿阶段的 browser_download_url 同样是 untagged-… 临时地址，发布后会 404，改用正式标签地址
+            const assetUrl = (a) =>
+              `https://github.com/${owner}/${repo}/releases/download/${encodeURIComponent(rel.tag_name)}/${encodeURIComponent(a.name)}`
+
             const platforms = {}
             if (winAsset) {
-              platforms['windows-x86_64'] = { url: winAsset.browser_download_url, size: winAsset.size }
+              platforms['windows-x86_64'] = { url: assetUrl(winAsset), size: winAsset.size }
             }
             if (macAsset) {
-              platforms['darwin-aarch64'] = { url: macAsset.browser_download_url, size: macAsset.size }
-              platforms['darwin-x86_64'] = { url: macAsset.browser_download_url, size: macAsset.size }
+              platforms['darwin-aarch64'] = { url: assetUrl(macAsset), size: macAsset.size }
+              platforms['darwin-x86_64'] = { url: assetUrl(macAsset), size: macAsset.size }
             }
             if (linuxAsset) {
-              platforms['linux-x86_64'] = { url: linuxAsset.browser_download_url, size: linuxAsset.size }
+              platforms['linux-x86_64'] = { url: assetUrl(linuxAsset), size: linuxAsset.size }
             }
 
             const manifest = {
